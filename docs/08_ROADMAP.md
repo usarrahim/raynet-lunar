@@ -111,11 +111,12 @@ Colab GPU runs of Phases 2-3 can run at the same time as these tasks.
   `TorchPredictor` (from a run's `last.pt`), `OnnxPredictor`; batched `predict`.
   *Accept:* the three give the same map for the same model (prior: Torch vs ONNX ≤ 0.01 dB);
   tests on fake terrain. *Learn:* why one interface makes the planner independent of the model.
-- [ ] **P5.2 Real terrain.** Add `tifffile` (owner approved). `scripts/fetch_terrain.py`
+- [x] **P5.2 Real terrain.** Add `tifffile` (owner approved). `scripts/fetch_terrain.py`
   (fixed URLs, sizes and sha256 in `data/terrain/manifest.json`), `src/raynet/terrain.py`
   (read GeoTIFF, resample to 1 m/px, `Region`, centred 256×256 window with edge padding,
   slope/roughness statistics). Regions: LOLA 5 m/px south pole sites + one LROC NAC 2 m/px
-  Apollo DTM crop. *Accept:* `results/terrain_gap.md` (real vs training terrain statistics);
+  Apollo DTM crop (2026-12-15: LOLA Site01 and Site04 done; the NAC DTMs are 700-900 MB,
+  so the Apollo crop moves to W6.5 and needs the owner's OK for the download size). *Accept:* `results/terrain_gap.md` (real vs training terrain statistics);
   tests with a small synthetic GeoTIFF. *Learn:* resampling, why real terrain is out of
   distribution.
 - [ ] **P5.3 Planner core.** `src/raynet/planner.py`: `LinkBudget`, coverage map and %,

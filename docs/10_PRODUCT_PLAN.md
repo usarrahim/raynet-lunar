@@ -52,7 +52,7 @@ src/raynet/
   engine.py    Predictor interface + PriorPredictor (E1b), TorchPredictor (last.pt),
                OnnxPredictor (the same file the website uses). Batched calls.
   terrain.py   Region = large height grid at 1 m/px. Read GeoTIFF, resample, crop a
-               256×256 window centred on a TX (pad at the region edge), terrain statistics.
+               256×256 window around a TX (shifted inside at the region edge), terrain statistics.
   planner.py   Link budget, coverage, site search (screen + rerank), greedy N-TX,
                relay graph, route profile. Pure numpy on top of a Predictor.
 scripts/
@@ -105,6 +105,16 @@ Approved by the owner on 2026-12-15 (new dependency `tifffile`, downloads of pub
   data.
 - There are no ray-traced labels on real terrain. We do not report an error there. We show
   planning examples only.
+- **Measured gap (P5.2, `results/terrain_gap.md`, 200 windows per group, seed 0):** real
+  windows are much steeper than training windows. Median slope: training 7.46°, Site01 11.96°,
+  Site04 (Shackleton rim) 20.39°; Site04 has a large peak near 30-35° (the crater wall).
+  Median relief in a 256 m window: training 32.69 m, Site01 64.67 m, Site04 123.06 m; the
+  Site04 90th percentile (209.01 m) is above the training 99th percentile (178.51 m). No window
+  is above the 496 m normalization range. Consequence: the network is used out of distribution
+  on steep sites; the UI must show a per-window warning (W6.5), and gentle areas (like Site01)
+  are the better demo examples.
+- The model window never contains made-up terrain: near the region edge the window is shifted
+  inside the region instead of padded (`raynet.terrain.model_window`).
 
 ## 7. How we evaluate the product (not only the model)
 1. **Model accuracy:** masked RMSE by region (already in place, docs/05_EVALUATION.md).

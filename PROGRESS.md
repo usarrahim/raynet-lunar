@@ -2,7 +2,7 @@
 
 ## Status
 - Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
-- Next task: P5.2 real terrain; on Colab: finish E4_58_s0 (last epoch + evaluation).
+- Next task: P5.3 planner core; on Colab: finish E4_58_s0 (last epoch + evaluation).
 - Last update: 2026-12-15
 
 ## Decisions so far
@@ -52,6 +52,18 @@
   The `--compile` speed test did not run yet.
 
 ## Done
+- P5.2 Real terrain (2026-12-15): new dependency `tifffile` (owner approved).
+  `scripts/fetch_terrain.py` downloaded LOLA 5 m/px Site01 (connecting ridge) and Site04
+  (Shackleton rim), 40,980,810 and 40,980,806 bytes, 3200×3200 float32, no NaN; sizes and
+  sha256 in `data/terrain/manifest.json` (not in git). `src/raynet/terrain.py`: `Raster`,
+  `Region` (save/load .npz), `read_geotiff` / `write_geotiff`, `resample` (bilinear, pixel
+  centres kept), `region_from_raster`, `model_window` (shifted inside the region, never padded
+  unless the region is under 256 px), `slope_deg`, `roughness_m`, `terrain_stats`.
+  `src/raynet/terrain_gap.py` → `results/terrain_gap.md` + `results/figures/terrain_gap.png`:
+  real sites are steeper than the training terrains (median slope 7.46° train, 11.96° Site01,
+  20.39° Site04) and have more relief (median 32.69 / 64.67 / 123.06 m). Tests:
+  `test_terrain.py` (10), `test_terrain_gap.py` (3, incl. the fetch script with a fake
+  download). Apollo NAC DTM moved to W6.5 (700-900 MB files; ask first).
 - P5.1 Engine (2026-12-15): `src/raynet/engine.py`: `Predictor` interface (numpy in,
   `Prediction(pl_db, los)` out), `prepare_inputs` (shape/NaN/TX checks, window minimum removed),
   `PriorNet` + `prior_predictor` (E1b), `NetWithLos` + `load_run` / `run_predictor` (last.pt),

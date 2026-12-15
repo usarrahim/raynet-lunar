@@ -91,6 +91,8 @@
   (priors: `--model e1|e1b --band 58`; official baseline: `--official <ckpt>_last.pt --official-repo <clone>`)
 - Results table: `python scripts/make_results_table.py`; region report / Gate G1:
   `python scripts/region_report.py <baseline dev_summary.json> [others...] --out results/<name>.md`
+- Real terrain: `python scripts/fetch_terrain.py --sites Site01 Site04` (LOLA DEMs to
+  `data/terrain/`), then `python -m raynet.terrain_gap --data-root data/LunarRM --dem data/terrain/*.tif`
 - Export ONNX: `python -m raynet.export_onnx --run runs/<name> --out web/public/models/raynet.onnx`
 - Website: `cd web` then `npm install` and `npm run dev`
 

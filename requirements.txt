@@ -10,3 +10,4 @@ onnx>=1.16
 onnxscript>=0.1      # needed by torch.onnx.export(dynamo=True)
 onnxruntime>=1.18
 pytest>=7.4
+tifffile>=2023.7
