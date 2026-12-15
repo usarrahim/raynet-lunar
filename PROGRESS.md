@@ -1,10 +1,9 @@
 # PROGRESS
 
 ## Status
-- Current phase: Phase 0 (setup)
-- Next task: P0.4 owner steps on Colab (Secrets, data zip to Drive), then the P1.6 training run
-  (moved earlier, owner approved 2026-11-03). In parallel on the laptop: P1.1 loader.
-- Last update: 2026-11-03
+- Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
+- Next task: P5.0 CI; on Colab: finish E4_58_s0 (last epoch + evaluation).
+- Last update: 2026-12-15
 
 ## Decisions so far
 - 2026-10-29: Topic and plan fixed in HW1 (RayNet, lunar pathloss maps). The course project
@@ -30,23 +29,33 @@
 - 2026-11-14: E5b dropped (owner approved). At width 24, E3 has 2,329,225 parameters and E4
   2,367,913 (+1.7%), so E3 is already the parameter-matched control. Its GPU time goes to E7.
 
+- 2026-12-15: Product direction (owner decision). The project becomes "RayNet Planner": a
+  tool that answers "where should the transmitter go?" on real lunar terrain (coverage, best
+  site, relays, rover route). Plan: docs/10_PRODUCT_PLAN.md; tasks: Phase 5 and 6 in
+  docs/08_ROADMAP.md. The owner approved the FULL experiment plan (E0, E2, seeds 1-2, E5a,
+  415 MHz, E6, E7), the new dependency `tifffile`, and downloads of public LOLA (5 m/px south
+  pole sites) and LROC NAC (2 m/px Apollo) DEMs. New product metric: decision regret on 51-TX
+  terrains (not a new hypothesis).
+
 ## In progress
 - P0.4 Colab runner: `notebooks/colab_runner.ipynb` ready (uses `main`; runs log the exact
   commit). 2026-11-14: Kaggle Secrets set; data downloaded in Colab from Kaggle (zip 5.63 GB,
   under 1 minute) and saved on Drive as `MyDrive/raynet/data/LunarRM.zip` (5,628,361,638
   bytes; 19 files, same names and sizes as the laptop copy; flat layout). CPU runtime, no GPU.
   Next: GPU runtime → sections 1-4 → 5 (speed test) → 6 (P1.6).
-- E4_58_s0 (P3.2): RUNNING on Colab since 2026-11-15 08:59 UTC (T4), 16 epochs,
-  `MyDrive/raynet/runs/E4_58_s0/`; then evaluation on dev and val (same job). Speed on the T4:
-  epoch 0 took 833 s of training (30 maps/s; E3: about 73 maps/s), dev RMSE 5.738 dB after
-  epoch 0 (E3: 5.876), so about 14.5 min per epoch and about 3.9 h for the run (estimate,
-  end about 12:55 UTC). Peak GPU memory 5.81 GB. Queued after it on the same runtime:
-  speed test eager vs `--compile` (600 steps each, `/content/after.log`).
-  If the runtime stops: new GPU session → setup → `python -m raynet.train --config
-  configs/e4_raynet_58.yaml --data-root /content/data/LunarRM --seed 0 --out
+- E4_58_s0 (P3.2): STOPPED after 15 of 16 epochs (the Colab runtime ended on 2026-11-15,
+  last write 14:43 UTC). Dev RMSE after epoch 14: 4.936 dB (E3 after its last epoch: 5.096).
+  `last.pt` is on Drive. With cudnn.benchmark the epoch took about 747 s (33.4 maps/s; first
+  epochs 30 maps/s). No dev/val evaluation yet. To finish: new GPU session → setup →
+  `python -m raynet.train --config configs/e4_raynet_58.yaml --data-root <DATA> --seed 0 --out
   /content/drive/MyDrive/raynet/runs --resume auto`, then evaluate dev and val.
+  The `--compile` speed test did not run yet.
 
 ## Done
+- P5.0 CI (2026-12-15, waiting for the first GitHub run): `.github/workflows/ci.yml` (Python
+  3.11, CPU PyTorch, `ruff check src tests scripts`, `pytest -q`). Checked locally in a clean
+  copy without `data/`: ruff clean, 62 passed, 2 skipped (data test, torch.compile on Windows),
+  5 min 14 s on the laptop CPU.
 - P2.5 E3 seed 0 at 5.8 GHz (2026-11-15): val RMSE 5.30 dB (results/eval/E3_58_s0/).
 - P1.1 Loader + dev split (2026-11-03): `src/raynet/data.py`, `splits/dev_terrains.txt`
   (20 of 392 multi + 286 of 5728 single terrains; 24414 train / 1306 dev / 2330 val maps per band).

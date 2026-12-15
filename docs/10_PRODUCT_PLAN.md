@@ -1,0 +1,140 @@
+# 10 · Product plan: RayNet Planner (added 2026-12-15)
+
+The owner decided on 2026-12-15 to turn the project into a real, usable tool.
+The science part (E0-E7, hypotheses H1-H3) stays as planned. The product is built on top of it.
+
+## 1. The problem we solve
+A pathloss map answers: "If the transmitter (TX) is here, what is the signal everywhere?"
+A mission planner asks a different question: **"Where should I put the transmitter?"**
+
+To answer it, a planner must try many TX positions. Ray tracing is too slow for this loop.
+Our model is fast, so it can try thousands of positions. **The model is the engine. The planner
+is the product.**
+
+Who would use it: lunar mission planners, students and researchers who study lunar surface
+networks (LunaNet, Artemis surface operations, lander and rover teams).
+
+## 2. What the product does
+| Tool | User gives | User gets |
+|---|---|---|
+| **T1 Coverage** | region, TX point, band, link budget | coverage map (RSS dBm or PL dB), covered area %, shadow outline |
+| **T2 Best site** | region, area of interest, band, link budget, number of TX (N) | the N best TX sites, their joint coverage map, coverage % per site |
+| **T3 Link and relays** | two points A and B (for example base and crater floor) | "direct link works" or the shortest relay chain, with the margin of each hop |
+| **T4 Rover route** (stretch) | a TX and a polyline route | signal along the route, outage segments in metres |
+
+Every result shows how much to trust it (see §6) and says clearly: this is a planning aid,
+not a replacement for ray tracing and measurements.
+
+### Link budget (the same in Python and in the website)
+- TX power `P_tx` (dBm, default 20 dBm, the dataset value), RX sensitivity `S` (dBm, default
+  −100 dBm, as in docs/07_WEBSITE.md), optional extra margin `M` (dB).
+- RSS_dBm = P_tx − PL_dB. A pixel is **covered** if RSS_dBm ≥ S + M.
+- With the dataset defaults this is the same rule as RSS_dBm = 20 − PL_dB in CLAUDE.md.
+
+## 3. Inputs and outputs of the engine
+| | Name | Shape / unit |
+|---|---|---|
+| in | height window | 256×256, metres, 1 m per pixel |
+| in | TX position | (row, col) in the window, pixel centres are integers |
+| in | band | "415" or "58" |
+| out | pathloss | 256×256, dB (positive) |
+| out | line of sight | 256×256, 0/1 (geometric, from the physics module) |
+
+The model was trained on 256 m × 256 m tiles at 1 m per pixel. This is a hard limit (§5).
+
+## 4. Architecture
+```
+src/raynet/
+  engine.py    Predictor interface + PriorPredictor (E1b), TorchPredictor (last.pt),
+               OnnxPredictor (the same file the website uses). Batched calls.
+  terrain.py   Region = large height grid at 1 m/px. Read GeoTIFF, resample, crop a
+               256×256 window centred on a TX (pad at the region edge), terrain statistics.
+  planner.py   Link budget, coverage, site search (screen + rerank), greedy N-TX,
+               relay graph, route profile. Pure numpy on top of a Predictor.
+scripts/
+  fetch_terrain.py   download the public DEMs (fixed URLs, size and sha256 written to a manifest)
+  make_regions.py    DEM → 1 m/px region files for the website
+web/                 Vite + TypeScript site. The planner logic is ported from planner.py.
+```
+- **One engine interface.** Every tool calls `Predictor.predict(height, tx, band)`. We can swap
+  the prior, the PyTorch model or the ONNX model without changing the planner.
+- **One planner, two languages.** The planner runs in Python (tested, used for the evaluation)
+  and in TypeScript (website). To keep them equal, `planner.py` writes **golden test cases**
+  (JSON input → expected output). The Python tests and the website tests both check them.
+
+### Site search (T2)
+1. Candidate TX sites on a grid inside the area of interest (stride in metres, user setting).
+2. **Screen** all candidates with the physics prior (cheap).
+3. **Rerank** the top K candidates with the neural model.
+4. For N > 1 transmitters: **greedy max coverage**. Add the site that covers the most new
+   pixels, then repeat. Coverage is a submodular function, so greedy is within (1 − 1/e) of the
+   best possible set. This is a known result (Nemhauser et al., 1978) that we can explain in
+   class.
+
+### Relays (T3)
+- Graph: nodes = candidate sites + A + B. Edge i → j if the predicted RSS at j from a TX at i
+  is above the threshold.
+- Answer = the path with the fewest hops. Ties are broken by the largest minimum margin.
+- The model predicts TX 3 m → RX 1 m. A relay hop is TX 3 m → RX 1 m too, so it is
+  conservative (a real relay antenna would be higher). We say this in the UI.
+
+## 5. The 256 m limit and how we handle it
+- The network sees one 256×256 window. The engine centres the window on the TX, so the network
+  covers about ±128 m around each TX.
+- Outside this window only the physics prior (E1b) is used. The prior works on any grid size,
+  but its error is larger (val numbers in the results table).
+- The map shows the two zones clearly ("neural" inside, "physics only" outside).
+- The region size in the website is limited so the result stays honest.
+- Later (only if the owner approves GPU and a new dependency): make our own ray-traced labels
+  on larger real terrain and retrain. Not part of the current plan.
+
+## 6. Real lunar terrain
+Approved by the owner on 2026-12-15 (new dependency `tifffile`, downloads of public data).
+- **LOLA 5 m/px south pole sites** (NASA PGDA, Barker et al. 2021): Artemis-related sites such
+  as the Shackleton rim and the connecting ridge. GeoTIFF, south polar stereographic, metres.
+- **LROC NAC DTMs at 2 m/px** (Apollo landing sites). The DTM files are large, so we choose one
+  or two and crop them.
+- Both are resampled to 1 m/px. This makes the terrain smoother than the training terrains,
+  which have small craters at 1 m. So real terrain is **out of the training distribution**.
+- We measure the gap: slope and roughness histograms of real regions vs training terrains
+  → `results/terrain_gap.md`. The UI shows a warning where the region is far from training
+  data.
+- There are no ray-traced labels on real terrain. We do not report an error there. We show
+  planning examples only.
+
+## 7. How we evaluate the product (not only the model)
+1. **Model accuracy:** masked RMSE by region (already in place, docs/05_EVALUATION.md).
+2. **Decision quality (new):** many val terrains have 51 transmitters with ray-traced ground
+   truth. On each of these terrains:
+   - every predictor (E1b, E3, E4, ...) picks the best TX among the 51 by predicted coverage,
+   - we read the TRUE coverage of the picked TX from the ground truth,
+   - **regret** = best true coverage − true coverage of the picked TX (in % of area).
+   This measures what the user cares about: "Does the tool pick a good site?"
+   It uses the val split only for the final report; the method is built and tuned on dev.
+3. **Speed:** time to search K candidates with the prior, with the network (GPU, CPU, browser),
+   compared with the ray tracer time reported for the dataset (TBD, from the dataset paper).
+
+## 8. Code quality rules (in addition to CLAUDE.md)
+- GitHub Actions CI on every push: `ruff check` and `pytest -q` on CPU without the dataset
+  (tests that need the data are skipped there).
+- Every public function: type hints and a one-line docstring. Every module: a test file.
+- No magic numbers in code: defaults live in one place (`planner.py` `LinkBudget`).
+- Golden cases shared by Python and TypeScript (§4).
+- The website has a Playwright smoke test and a parity test (docs/07_WEBSITE.md).
+
+## 9. Order of work
+Details and acceptance checks are in docs/08_ROADMAP.md (Phase 5 and Phase 6).
+1. Finish the science runs on Colab (full plan, owner approved on 2026-12-15).
+   GPU runs and product coding can go in parallel: Colab trains while we code.
+2. Phase 5: engine → real terrain → planner → decision-quality evaluation → relays/route.
+3. Phase 6: website (planner UI on real terrain) → deploy.
+4. Analysis, report, slides (Phase 4 tasks).
+
+## 10. Risks
+| Risk | What we do |
+|---|---|
+| Real terrain differs from training terrain | measure the gap (§6), warn in the UI, no error claims there |
+| 256 m window is small for real planning | centred window + prior outside, show the zones (§5) |
+| Browser too slow for site search | prior screening, rerank only top K, Web Worker, cache |
+| Python and TypeScript planners drift apart | golden cases in both test suites |
+| Colab disconnects | `--resume auto`, everything on Drive (already in place) |

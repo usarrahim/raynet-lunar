@@ -8,8 +8,9 @@
   256×256 pathloss (PL) map in dB at 415 MHz and 5.8 GHz (5.775 GHz).
 - Our method (RayNet): physics prior (free-space loss + knife-edge term) → transmitter-centred
   polar view → ray-wise horizon scan → learned residual on top of the prior.
-- Final product: trained model, measured analysis, report, and a public demo website where a
-  user clicks a point on lunar terrain and the model draws the coverage map.
+- Final product: trained model, measured analysis, report, and RayNet Planner: a public website
+  where a user plans radio coverage on real lunar terrain (coverage, best TX site, relays).
+  See `docs/10_PRODUCT_PLAN.md` (owner decision 2026-12-15).
 - Read first: `docs/00_PROJECT_BRIEF.md` (plan + hypotheses), `docs/08_ROADMAP.md` (tasks),
   `PROGRESS.md` (what is done).
 
@@ -103,5 +104,6 @@
 - `docs/07_WEBSITE.md`: demo website specification
 - `docs/08_ROADMAP.md`: ordered tasks with acceptance criteria
 - `docs/09_REPORT_GUIDE.md`: final report and presentation
+- `docs/10_PRODUCT_PLAN.md`: the product (RayNet Planner): tools, engine, planner, real terrain
 - `docs/reference/`: official dataset notes, verified physics prototype, test vectors, HW1 proposal
 - `setup/claude-skills/`: source of the project skills (copied to `.claude/skills/` in the first session)

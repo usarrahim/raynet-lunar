@@ -73,6 +73,7 @@ official Timeline page).
   `export_mode` on/off gives the same output; every parameter gets a gradient; full ONNX export
   + parity ≤ 0.01 dB. *Learn:* polar transform, circular padding, the learned scan.
 - [ ] **P3.2 E4 seed 0 [GPU].** 5.8 GHz. Compare with E3 seed 0.
+  (2026-11-15: 15 of 16 epochs done on Drive; resume for the last epoch, then evaluate.)
   - **Gate G2:** if E4 is more than 0.3 dB worse than E3, debug before spending more GPU hours.
 - [ ] **P3.3 Seeds 1 and 2 for E3 and E4 [GPU].** 5.8 GHz.
 - [ ] **P3.4 E5a [GPU].** 5.8 GHz. (E5b dropped on 2026-11-14: E3 is already within 1.7% of
@@ -93,13 +94,52 @@ official Timeline page).
 - [ ] **P4.3 Speed.** GPU, CPU and browser timings.
 - [ ] **P4.4 Export.** Best model to ONNX (contract in docs/07_WEBSITE.md) + `model_card.json`
   + parity test.
-- [ ] **P4.5 Website W1.** Full demo, validation-tile comparison, results section, deploy.
-- [ ] **P4.5b Real lunar terrain in the demo.** Added 2026-11-14 (owner approved). Public LOLA/LRO
-  elevation tiles (for example an Artemis south-pole candidate region), resampled to 1 m/px
-  256×256 tiles. No ground truth there: show it as a planning example, not as a measured result.
+- [ ] **P4.5 Website W1.** Moved to Phase 6 (W6.1-W6.6) on 2026-12-15.
+- [ ] **P4.5b Real lunar terrain in the demo.** Moved to P5.2 and W6.5 on 2026-12-15.
 - [ ] **P4.6 README.** Results table, demo link, how to reproduce, licences, AI-use statement.
 - [ ] **P4.7 Report and slides.** docs/09_REPORT_GUIDE.md.
 - [ ] **P4.8 (optional) Challenge submission [Owner].** Test inputs and deadline: see the official
   Timeline page (December). Final format: one `.npy` per test sample per band
   (`pl415_<sample_id>.npy`, `pl58_<sample_id>.npy`) + trained model + inference code; check with
   the official `score_submission.py --validate-only`. Under 500 ms per map.
+
+## Phase 5: Product engine (added 2026-12-15, see docs/10_PRODUCT_PLAN.md)
+Colab GPU runs of Phases 2-3 can run at the same time as these tasks.
+- [ ] **P5.0 CI and code-quality base.** `.github/workflows/ci.yml`: ruff + pytest on CPU
+  (CPU PyTorch, no dataset; data tests skip). *Accept:* green CI run on GitHub.
+- [ ] **P5.1 Engine.** `src/raynet/engine.py`: `Predictor` interface, `PriorPredictor`,
+  `TorchPredictor` (from a run's `last.pt`), `OnnxPredictor`; batched `predict`.
+  *Accept:* the three give the same map for the same model (prior: Torch vs ONNX ≤ 0.01 dB);
+  tests on fake terrain. *Learn:* why one interface makes the planner independent of the model.
+- [ ] **P5.2 Real terrain.** Add `tifffile` (owner approved). `scripts/fetch_terrain.py`
+  (fixed URLs, sizes and sha256 in `data/terrain/manifest.json`), `src/raynet/terrain.py`
+  (read GeoTIFF, resample to 1 m/px, `Region`, centred 256×256 window with edge padding,
+  slope/roughness statistics). Regions: LOLA 5 m/px south pole sites + one LROC NAC 2 m/px
+  Apollo DTM crop. *Accept:* `results/terrain_gap.md` (real vs training terrain statistics);
+  tests with a small synthetic GeoTIFF. *Learn:* resampling, why real terrain is out of
+  distribution.
+- [ ] **P5.3 Planner core.** `src/raynet/planner.py`: `LinkBudget`, coverage map and %,
+  site search (prior screen → model rerank of top K), greedy N-TX. Golden cases in
+  `tests/golden/planner_*.json`. *Accept:* tests (greedy on a hand-made case gives the known
+  answer; screen + rerank equals full search when K = all). *Learn:* submodular greedy and the
+  (1 − 1/e) bound.
+- [ ] **P5.4 Decision quality.** `src/raynet/decision_eval.py`: on 51-TX terrains, regret of the
+  picked site for E1b, E3, E4 (dev first, val for the report). *Accept:* `results/decision_dev.md`,
+  later `results/decision_val.md`. *Learn:* why a lower RMSE does not always mean better decisions.
+- [ ] **P5.5 Relays and route.** Relay graph (fewest hops, then largest minimum margin) and
+  route profile (signal along a polyline, outage segments). *Accept:* tests on hand-made
+  terrains (a wall needs one relay; a flat plane needs none).
+- [ ] **P5.6 Export for the website.** Best model per band to ONNX (one file each), model card
+  from `val_summary.json`, golden cases copied to `web/tests/fixtures/`. (Replaces P4.4.)
+
+## Phase 6: Website (added 2026-12-15, see docs/07_WEBSITE.md and docs/10_PRODUCT_PLAN.md)
+- [ ] **W6.1 Skeleton.** Vite + TypeScript, ONNX model in a Web Worker, region loading, canvas
+  with hillshade. Playwright smoke test. Deploy to GitHub Pages.
+- [ ] **W6.2 T1 Coverage.** Click → coverage map, link budget panel, stats card, neural/prior zones.
+- [ ] **W6.3 T2 Best site.** Draw an area, choose N, progress bar, ranked sites on the map.
+- [ ] **W6.4 T3 Relays and T4 route.** Pick A and B, show the relay chain; draw a route, show the
+  signal profile.
+- [ ] **W6.5 Real regions.** South pole and Apollo regions (P5.2), terrain-gap warning,
+  attribution and citations on the page.
+- [ ] **W6.6 Story and polish.** How it works, results (from files), limits, about; phone layout;
+  parity test with the golden cases. *Accept:* all web tests pass, Lighthouse check, owner review.
