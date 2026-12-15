@@ -41,6 +41,10 @@ not a replacement for ray tracing and measurements.
 | out | line of sight | 256×256, 0/1 (geometric, from the physics module) |
 
 The model was trained on 256 m × 256 m tiles at 1 m per pixel. This is a hard limit (§5).
+In code (`raynet.engine`, P5.1): `predictor.predict(height, tx) -> Prediction(pl_db, los)`.
+Backends: `prior_predictor(band)` (E1b), `run_predictor(runs/<name>)` (trained `last.pt`),
+`OnnxPredictor(file)` (the website file). Heights can have any offset; the engine removes the
+window minimum. Bad shapes, NaN heights and a TX outside the window raise `ValueError`.
 
 ## 4. Architecture
 ```

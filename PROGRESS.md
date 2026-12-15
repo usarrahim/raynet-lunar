@@ -2,7 +2,7 @@
 
 ## Status
 - Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
-- Next task: P5.1 engine; on Colab: finish E4_58_s0 (last epoch + evaluation).
+- Next task: P5.2 real terrain; on Colab: finish E4_58_s0 (last epoch + evaluation).
 - Last update: 2026-12-15
 
 ## Decisions so far
@@ -52,6 +52,14 @@
   The `--compile` speed test did not run yet.
 
 ## Done
+- P5.1 Engine (2026-12-15): `src/raynet/engine.py`: `Predictor` interface (numpy in,
+  `Prediction(pl_db, los)` out), `prepare_inputs` (shape/NaN/TX checks, window minimum removed),
+  `PriorNet` + `prior_predictor` (E1b), `NetWithLos` + `load_run` / `run_predictor` (last.pt),
+  `OnnxPredictor`, `export_onnx` (one file, dynamo, opset 18, outputs `pathloss_db` and `los`).
+  ONNX contract in docs/07_WEBSITE.md changed: one file per band, no `band` input.
+  `tests/test_engine.py`: 12 tests pass (Torch vs ONNX ≤ 0.01 dB for the prior and a small E3;
+  offset and batching invariance; bad inputs). Not yet tried with a real trained checkpoint
+  (none on the laptop; they are on Drive).
 - P5.0 CI (2026-12-15, first GitHub run green: actions/runs/49611048524): `.github/workflows/ci.yml` (Python
   3.11, CPU PyTorch, `ruff check src tests scripts`, `pytest -q`). Checked locally in a clean
   copy without `data/`: ruff clean, 62 passed, 2 skipped (data test, torch.compile on Windows),

@@ -26,14 +26,15 @@ engine with the ONNX model.
 - GitHub Pages does not send COOP/COEP headers, so WASM runs single-threaded. That is fine.
   (Optional: `coi-serviceworker` for threads.)
 
-### ONNX contract (the export script must produce exactly this)
+### ONNX contract (made by `raynet.engine.export_onnx`; updated 2026-12-15)
+One file per band (`raynet_58.onnx`, `raynet_415.onnx`) and one prior file per band for fast
+site screening (`prior_58.onnx`, `prior_415.onnx`). Batch size is fixed to 1.
 | Name | Type / shape | Meaning |
 |---|---|---|
-| input `height` | float32 [1,1,256,256] | metres above the tile minimum (raw, not normalized) |
+| input `height` | float32 [1,1,256,256] | metres above the window minimum (the engine subtracts it) |
 | input `tx` | float32 [1,2] | (row, col) |
-| input `band` | float32 [1] | 0 = 415 MHz, 1 = 5.8 GHz |
 | output `pathloss_db` | float32 [1,1,256,256] | prediction in dB |
-| output `los` | float32 [1,1,256,256] | geometric line of sight (for the shadow outline) |
+| output `los` | float32 [1,1,256,256] | geometric line of sight (1 = visible), for the shadow outline |
 - Normalization and all physics features are INSIDE the graph. The browser does no physics.
 - Export: `torch.onnx.export(model, args, path, dynamo=True, opset_version=18)`, then save as one
   file: `onnx.save_model(onnx.load(path, load_external_data=True), out, save_as_external_data=False)`.

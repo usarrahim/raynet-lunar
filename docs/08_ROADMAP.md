@@ -107,7 +107,7 @@ official Timeline page).
 Colab GPU runs of Phases 2-3 can run at the same time as these tasks.
 - [x] **P5.0 CI and code-quality base.** `.github/workflows/ci.yml`: ruff + pytest on CPU
   (CPU PyTorch, no dataset; data tests skip). *Accept:* green CI run on GitHub.
-- [ ] **P5.1 Engine.** `src/raynet/engine.py`: `Predictor` interface, `PriorPredictor`,
+- [x] **P5.1 Engine.** `src/raynet/engine.py`: `Predictor` interface, `PriorPredictor`,
   `TorchPredictor` (from a run's `last.pt`), `OnnxPredictor`; batched `predict`.
   *Accept:* the three give the same map for the same model (prior: Torch vs ONNX ≤ 0.01 dB);
   tests on fake terrain. *Learn:* why one interface makes the planner independent of the model.
