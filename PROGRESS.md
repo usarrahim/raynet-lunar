@@ -2,7 +2,7 @@
 
 ## Status
 - Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
-- Next task: P5.0 CI; on Colab: finish E4_58_s0 (last epoch + evaluation).
+- Next task: P5.1 engine; on Colab: finish E4_58_s0 (last epoch + evaluation).
 - Last update: 2026-12-15
 
 ## Decisions so far
@@ -52,7 +52,7 @@
   The `--compile` speed test did not run yet.
 
 ## Done
-- P5.0 CI (2026-12-15, waiting for the first GitHub run): `.github/workflows/ci.yml` (Python
+- P5.0 CI (2026-12-15, first GitHub run green: actions/runs/49611048524): `.github/workflows/ci.yml` (Python
   3.11, CPU PyTorch, `ruff check src tests scripts`, `pytest -q`). Checked locally in a clean
   copy without `data/`: ruff clean, 62 passed, 2 skipped (data test, torch.compile on Windows),
   5 min 14 s on the laptop CPU.

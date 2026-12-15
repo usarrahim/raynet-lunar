@@ -105,7 +105,7 @@ official Timeline page).
 
 ## Phase 5: Product engine (added 2026-12-15, see docs/10_PRODUCT_PLAN.md)
 Colab GPU runs of Phases 2-3 can run at the same time as these tasks.
-- [ ] **P5.0 CI and code-quality base.** `.github/workflows/ci.yml`: ruff + pytest on CPU
+- [x] **P5.0 CI and code-quality base.** `.github/workflows/ci.yml`: ruff + pytest on CPU
   (CPU PyTorch, no dataset; data tests skip). *Accept:* green CI run on GitHub.
 - [ ] **P5.1 Engine.** `src/raynet/engine.py`: `Predictor` interface, `PriorPredictor`,
   `TorchPredictor` (from a run's `last.pt`), `OnnxPredictor`; batched `predict`.
