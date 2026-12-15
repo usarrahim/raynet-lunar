@@ -9,6 +9,7 @@ import pytest
 import torch
 
 from raynet.engine import (
+    HybridPredictor,
     NetWithLos,
     OnnxPredictor,
     PriorNet,
@@ -121,3 +122,41 @@ def test_onnx_matches_torch(tmp_path: Path, which: str) -> None:
     onnx_pred = OnnxPredictor(path, which, "58").predict(hills(), TX)
     assert np.abs(onnx_pred.pl_db - torch_pred.pl_db).max() <= 0.01
     assert (onnx_pred.los == torch_pred.los).mean() >= 0.999  # LoS is a threshold: allow edge pixels
+
+
+def big_hills(size: int = 512) -> np.ndarray:
+    """One smooth terrain on a bigger window."""
+    rng = np.random.default_rng(3)
+    yy, xx = np.mgrid[0:size, 0:size]
+    hm = sum(rng.uniform(-20, 20) * np.exp(-((yy - rng.uniform(0, size)) ** 2
+                                            + (xx - rng.uniform(0, size)) ** 2) / 2000.0)
+             for _ in range(20))
+    return hm.astype(np.float32)[None]
+
+
+def test_big_prior_agrees_with_256_prior_in_the_middle() -> None:
+    """The prior on a 512 window gives (almost) the same map in its central 256 part."""
+    h512, tx512 = big_hills(), np.array([[256.0, 256.0]], np.float32)
+    big = prior_predictor("58", COEFFS, size=512).predict(h512, tx512)
+    small = prior_predictor("58", COEFFS).predict(h512[:, 128:384, 128:384], tx512 - 128)
+    diff = np.abs(big.pl_db[0, 128:384, 128:384] - small.pl_db[0])
+    assert big.pl_db.shape == (1, 512, 512)
+    assert np.median(diff) < 0.05 and (big.los[0, 128:384, 128:384] == small.los[0]).mean() > 0.99
+
+
+def test_hybrid_pastes_the_network_window() -> None:
+    """Inside the 256 window around the TX: network values; outside: far prior values."""
+    near = TorchPredictor(NetWithLos(small_net()), "e3", "58")
+    far = prior_predictor("58", COEFFS, size=512)
+    hyb = HybridPredictor(near, far)
+    tx = np.array([[100.0, 450.0]], np.float32)
+    out = hyb.predict(big_hills(), tx)
+    r0, c0 = hyb.near_origin((100.0, 450.0))
+    assert (r0, c0) == (0, 256)  # shifted inside the big window
+    ref_near = near.predict(big_hills()[:, r0 : r0 + 256, c0 : c0 + 256], tx - [[r0, c0]])
+    ref_far = far.predict(big_hills(), tx)
+    np.testing.assert_allclose(out.pl_db[0, r0 : r0 + 256, c0 : c0 + 256], ref_near.pl_db[0],
+                               atol=1e-4)
+    np.testing.assert_array_equal(out.pl_db[0, 300:, :200], ref_far.pl_db[0, 300:, :200])
+    with pytest.raises(ValueError):
+        HybridPredictor(far, near)

@@ -119,7 +119,7 @@ Colab GPU runs of Phases 2-3 can run at the same time as these tasks.
   so the Apollo crop moves to W6.5 and needs the owner's OK for the download size). *Accept:* `results/terrain_gap.md` (real vs training terrain statistics);
   tests with a small synthetic GeoTIFF. *Learn:* resampling, why real terrain is out of
   distribution.
-- [ ] **P5.3 Planner core.** `src/raynet/planner.py`: `LinkBudget`, coverage map and %,
+- [x] **P5.3 Planner core.** `src/raynet/planner.py`: `LinkBudget`, coverage map and %,
   site search (prior screen → model rerank of top K), greedy N-TX. Golden cases in
   `tests/golden/planner_*.json`. *Accept:* tests (greedy on a hand-made case gives the known
   answer; screen + rerank equals full search when K = all). *Learn:* submodular greedy and the

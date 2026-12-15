@@ -89,6 +89,20 @@ web/                 Vite + TypeScript site. The planner logic is ported from pl
   but its error is larger (val numbers in the results table).
 - The map shows the two zones clearly ("neural" inside, "physics only" outside).
 - The region size in the website is limited so the result stays honest.
+- **Why the far field is needed (P5.3, measured):** with the default link budget
+  (20 dBm, −100 dBm, max PL 120 dB) almost the whole 256 m window is covered: on a 1 km
+  Site01 crop each of the 3 chosen sites covered 65,483 / 65,202 / 65,138 of the 65,536 window
+  pixels (first run of `scripts/plan_demo.py`, window-only, not kept). So with the network
+  window alone the answer is set by the window edge, not by the terrain. The planner therefore
+  judges every site on a big prior window (`HybridPredictor` = network inside 256 m + E1b
+  prior outside; `prior_predictor(size=...)`).
+- The big window must cover the whole area of interest: with a 1024 m window on a 2 km region
+  the coverage still had straight window edges. With a region-sized window (2048 m) the plan
+  follows the terrain (`results/p53_site01_demo.json` and `.png`: 3 sites, 98.1% of a 2 km
+  Site01 crop with the prior, 256 candidates in 54.5 s on the laptop GPU).
+- Browser cost: a 2048 m prior window is 64 times the pixels of a 256 window. W6.3 must use
+  fewer candidates or a coarser far-field grid (needs a pixel-size option in the physics
+  module; decide in W6.3).
 - Later (only if the owner approves GPU and a new dependency): make our own ray-traced labels
   on larger real terrain and retrain. Not part of the current plan.
 

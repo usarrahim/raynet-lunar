@@ -30,10 +30,15 @@ def load_e1b_coeffs(path: Path | str) -> dict[str, list[float]]:
 class PriorModel(nn.Module):
     """Pathloss in dB from physics only; `coeffs` (5 numbers) turns E1 into E1b."""
 
-    def __init__(self, coeffs: list[float] | None = None, n_theta: int = 720) -> None:
-        """E1 when coeffs is None, else E1b with PL = sum(a_k * term_k)."""
+    def __init__(self, coeffs: list[float] | None = None, n_theta: int = 720,
+                 size: int = 256) -> None:
+        """E1 when coeffs is None, else E1b with PL = sum(a_k * term_k); any square window size."""
         super().__init__()
-        self.physics = PhysicsFeatures(n_theta=n_theta)
+        if size == 256:
+            self.physics = PhysicsFeatures(n_theta=n_theta)  # the trained/tested setting
+        else:  # same physics on a bigger window: rays long enough for the corners
+            self.physics = PhysicsFeatures(size=size, n_theta=n_theta,
+                                           r_max=math.ceil(size * math.sqrt(2)) + 1.0)
         self.calibrated = coeffs is not None
         c = torch.tensor(coeffs if coeffs is not None else [0.0] * len(E1B_TERMS))
         self.register_buffer("coeffs", c.float().view(1, -1, 1, 1))

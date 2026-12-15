@@ -93,6 +93,8 @@
   `python scripts/region_report.py <baseline dev_summary.json> [others...] --out results/<name>.md`
 - Real terrain: `python scripts/fetch_terrain.py --sites Site01 Site04` (LOLA DEMs to
   `data/terrain/`), then `python -m raynet.terrain_gap --data-root data/LunarRM --dem data/terrain/*.tif`
+- Planner demo on real terrain: `python scripts/plan_demo.py --dem data/terrain/Site01_final_adj_5mpp_surf.tif
+  --row 1400 --col 1400 --size-m 2048 --far 2048 --n-tx 3 --out results/p53_site01_demo` (add `--run runs/<name>` for the network)
 - Export ONNX: `python -m raynet.export_onnx --run runs/<name> --out web/public/models/raynet.onnx`
 - Website: `cd web` then `npm install` and `npm run dev`
 

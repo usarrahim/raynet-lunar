@@ -120,27 +120,28 @@ def region_from_raster(raster: Raster, name: str, row: int, col: int, rows: int,
     return Region(name, resample(crop, px, 1.0), x0, y0, 1.0, dict(source or {}))
 
 
-def window_origin(shape: tuple[int, int], tx: tuple[float, float]) -> tuple[int, int]:
-    """Top-left (row, col) of the 256 x 256 window around a TX, kept inside the region."""
+def window_origin(shape: tuple[int, int], tx: tuple[float, float],
+                  size: int = WINDOW) -> tuple[int, int]:
+    """Top-left (row, col) of the size x size window around a TX, kept inside the region."""
     def axis(n: int, t: float) -> int:
-        start = round(t) - WINDOW // 2
-        return int(min(max(start, 0), max(n - WINDOW, 0)))
+        start = round(t) - size // 2
+        return int(min(max(start, 0), max(n - size, 0)))
     return axis(shape[0], tx[0]), axis(shape[1], tx[1])
 
 
-def model_window(region: Region, tx: tuple[float, float]) -> tuple[np.ndarray, np.ndarray,
-                                                                    tuple[int, int]]:
-    """(height 256x256, tx in window coordinates, window origin) for a TX in the region.
+def model_window(region: Region, tx: tuple[float, float],
+                 size: int = WINDOW) -> tuple[np.ndarray, np.ndarray, tuple[int, int]]:
+    """(height size x size, tx in window coordinates, window origin) for a TX in the region.
 
     The window is centred on the TX when possible and shifted at the region edge, so it never
-    contains made-up terrain. Only a region smaller than 256 px is padded (edge values).
+    contains made-up terrain. Only a region smaller than the window is padded (edge values).
     """
     r, c = tx
     if not (0 <= r <= region.shape[0] - 1 and 0 <= c <= region.shape[1] - 1):
         raise ValueError(f"tx {tx} is outside the region {region.shape}")
-    r0, c0 = window_origin(region.shape, tx)
-    win = region.height[r0 : r0 + WINDOW, c0 : c0 + WINDOW]
-    pad = ((0, WINDOW - win.shape[0]), (0, WINDOW - win.shape[1]))
+    r0, c0 = window_origin(region.shape, tx, size)
+    win = region.height[r0 : r0 + size, c0 : c0 + size]
+    pad = ((0, size - win.shape[0]), (0, size - win.shape[1]))
     if pad[0][1] or pad[1][1]:
         win = np.pad(win, pad, mode="edge")
     return win.astype(np.float32), np.array([r - r0, c - c0], dtype=np.float32), (r0, c0)

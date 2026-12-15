@@ -1,0 +1,38 @@
+{
+  "about": "Shared planner cases for Python (tests/test_planner.py) and the website tests. Hand-made; see the comments in each case.",
+  "link_budget": [
+    {"pl_db": 120.0, "tx_power_dbm": 20.0, "rx_sensitivity_dbm": -100.0, "margin_db": 0.0, "rss_dbm": -100.0, "covered": true},
+    {"pl_db": 120.5, "tx_power_dbm": 20.0, "rx_sensitivity_dbm": -100.0, "margin_db": 0.0, "rss_dbm": -100.5, "covered": false},
+    {"pl_db": 118.0, "tx_power_dbm": 20.0, "rx_sensitivity_dbm": -100.0, "margin_db": 3.0, "rss_dbm": -98.0, "covered": false},
+    {"pl_db": 95.0, "tx_power_dbm": 10.0, "rx_sensitivity_dbm": -90.0, "margin_db": 5.0, "rss_dbm": -85.0, "covered": true}
+  ],
+  "greedy": [
+    {
+      "comment": "4x6 region, column 5 is outside the AOI. Candidate 1 is biggest (8). Then 0, 2 and 3 all add 4: the tie goes to the lowest index. Asking for 6 TX stops after 4, because nothing adds area.",
+      "region_shape": [4, 6],
+      "aoi": [[1,1,1,1,1,0],[1,1,1,1,1,0],[1,1,1,1,1,0],[1,1,1,1,1,0]],
+      "candidates": [
+        {"origin": [0, 0], "covered": [[1,1,1],[1,1,1]]},
+        {"origin": [0, 2], "covered": [[1,1],[1,1],[1,1],[1,1]]},
+        {"origin": [2, 0], "covered": [[1,1,1],[1,1,1]]},
+        {"origin": [0, 4], "covered": [[1,1],[1,1],[1,1],[1,1]]}
+      ],
+      "n_tx": 6,
+      "picked": [1, 0, 2, 3],
+      "gains": [8, 4, 4, 4]
+    },
+    {
+      "comment": "Overlap: candidate 0 covers 9, candidate 1 covers 8 but shares 6 with 0, candidate 2 covers 4 and shares nothing. So the second pick is 2 (adds 4), not 1 (adds 2).",
+      "region_shape": [5, 5],
+      "aoi": [[1,1,1,1,1],[1,1,1,1,1],[1,1,1,1,1],[1,1,1,1,1],[1,1,1,1,1]],
+      "candidates": [
+        {"origin": [0, 0], "covered": [[1,1,1],[1,1,1],[1,1,1]]},
+        {"origin": [1, 0], "covered": [[1,1,1,1],[1,1,1,1]]},
+        {"origin": [3, 3], "covered": [[1,1],[1,1]]}
+      ],
+      "n_tx": 2,
+      "picked": [0, 2],
+      "gains": [9, 4]
+    }
+  ]
+}

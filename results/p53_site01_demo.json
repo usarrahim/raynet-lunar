@@ -1,0 +1,46 @@
+{
+  "dem": "Site01_final_adj_5mpp_surf.tif",
+  "crop_px": [
+    1400,
+    1400,
+    410,
+    410
+  ],
+  "region_shape": [
+    2050,
+    2050
+  ],
+  "band": "58",
+  "far_window": 2048,
+  "sites": [
+    [
+      192,
+      832
+    ],
+    [
+      448,
+      1984
+    ],
+    [
+      1216,
+      1600
+    ]
+  ],
+  "gains_px": [
+    2973365,
+    1022837,
+    127424
+  ],
+  "coverage": 0.9812316478286734,
+  "aoi_px": 4202500,
+  "screened": 256,
+  "reranked": 0,
+  "seconds": 54.49960219999775,
+  "device": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "commit": "6cbbed1+dirty",
+  "screen": "E1b_58_2048",
+  "rerank": null,
+  "stride": 128,
+  "top_k": 16,
+  "max_pl_db": 120.0
+}

@@ -3,9 +3,12 @@
 The planner only talks to a `Predictor`. It does not know if the maps come from the physics
 prior, a trained PyTorch run or an ONNX file. All three take the same inputs and give the same
 outputs:
-  in:  height (B, 256, 256) metres (any offset: the window minimum is removed here),
+  in:  height (B, S, S) metres (any offset: the window minimum is removed here),
        tx (B, 2) as (row, col) in pixels
-  out: Prediction(pl_db (B, 256, 256) float32 dB, los (B, 256, 256) bool)
+  out: Prediction(pl_db (B, S, S) float32 dB, los (B, S, S) bool)
+S is the predictor's `size`: 256 for the networks (their training window). The physics prior
+also works on bigger windows, and `HybridPredictor` puts a 256 network window inside a big
+prior window (docs/10_PRODUCT_PLAN.md §5).
 """
 
 from __future__ import annotations
@@ -21,6 +24,7 @@ from torch import nn
 from raynet.models.prior import PriorModel, load_e1b_coeffs
 from raynet.models.wrapper import PathlossNet
 from raynet.physics import BAND_HZ
+from raynet.terrain import window_origin
 
 SIZE = 256  # the models are trained on 256 x 256 windows at 1 m per pixel
 DEFAULT_COEFFS = Path("results/e1b_coeffs.json")
@@ -41,28 +45,30 @@ class Predictor(Protocol):
 
     name: str
     band: str
+    size: int  # window side in pixels (1 m each)
 
     def predict(self, height: np.ndarray, tx: np.ndarray) -> Prediction:
         """Pathloss and LoS for a batch (or a single window)."""
         ...
 
 
-def prepare_inputs(height: np.ndarray, tx: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-    """Check shapes and values; return (B, 1, 256, 256) heights above the window minimum, (B, 2) tx."""
+def prepare_inputs(height: np.ndarray, tx: np.ndarray,
+                   size: int = SIZE) -> tuple[np.ndarray, np.ndarray]:
+    """Check shapes and values; return (B, 1, S, S) heights above the window minimum, (B, 2) tx."""
     h = np.asarray(height, dtype=np.float32)
     t = np.asarray(tx, dtype=np.float32)
     if h.ndim == 2:
         h = h[None]
     if t.ndim == 1:
         t = t[None]
-    if h.ndim != 3 or h.shape[1:] != (SIZE, SIZE):
-        raise ValueError(f"height must be ({SIZE}, {SIZE}) or (B, {SIZE}, {SIZE}), got {h.shape}")
+    if h.ndim != 3 or h.shape[1:] != (size, size):
+        raise ValueError(f"height must be ({size}, {size}) or (B, {size}, {size}), got {h.shape}")
     if t.shape != (h.shape[0], 2):
         raise ValueError(f"tx must be (2,) or (B, 2) with B = {h.shape[0]}, got {t.shape}")
     if not np.isfinite(h).all():
         raise ValueError("height has NaN or inf values")
-    if (t < 0).any() or (t > SIZE - 1).any():
-        raise ValueError(f"tx must be inside the window [0, {SIZE - 1}], got {t.tolist()}")
+    if (t < 0).any() or (t > size - 1).any():
+        raise ValueError(f"tx must be inside the window [0, {size - 1}], got {t.tolist()}")
     h = h - h.min(axis=(1, 2), keepdims=True)
     return h[:, None], t
 
@@ -70,10 +76,11 @@ def prepare_inputs(height: np.ndarray, tx: np.ndarray) -> tuple[np.ndarray, np.n
 class PriorNet(nn.Module):
     """(height, tx) -> (E1b pathloss dB, LoS) for one band."""
 
-    def __init__(self, band: str, coeffs: list[float]) -> None:
-        """Calibrated physics prior with its frequency fixed."""
+    def __init__(self, band: str, coeffs: list[float], size: int = SIZE) -> None:
+        """Calibrated physics prior with its frequency fixed, on a size x size window."""
         super().__init__()
-        self.prior = PriorModel(coeffs)
+        n_theta = max(720, round(720 * size / SIZE))  # keep the ray spacing at the far edge
+        self.prior = PriorModel(coeffs, n_theta=n_theta, size=size)
         self.register_buffer("freq_hz", torch.tensor([BAND_HZ[band]]))
 
     def forward(self, height: torch.Tensor, tx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
@@ -101,15 +108,16 @@ class TorchPredictor:
     """Predictor for a PyTorch module with forward(height, tx) -> (pl_db, los)."""
 
     def __init__(self, module: nn.Module, name: str, band: str, device: str = "cpu",
-                 max_batch: int = 16) -> None:
+                 max_batch: int = 16, size: int = SIZE) -> None:
         """Move the module to the device in eval mode; `max_batch` limits memory use."""
         self.module = module.to(device).eval()
         self.name, self.band, self.device, self.max_batch = name, band, device, max_batch
+        self.size = size
 
     @torch.no_grad()
     def predict(self, height: np.ndarray, tx: np.ndarray) -> Prediction:
         """Run in chunks of at most `max_batch` windows."""
-        h, t = prepare_inputs(height, tx)
+        h, t = prepare_inputs(height, tx, self.size)
         pls, loss = [], []
         for i in range(0, h.shape[0], self.max_batch):
             hb = torch.from_numpy(h[i : i + self.max_batch]).to(self.device)
@@ -128,7 +136,7 @@ class OnnxPredictor:
         import onnxruntime as ort
 
         self.session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-        self.name, self.band = name, band
+        self.name, self.band, self.size = name, band, SIZE
 
     def predict(self, height: np.ndarray, tx: np.ndarray) -> Prediction:
         """The exported graph has batch size 1, so windows run one by one."""
@@ -141,11 +149,44 @@ class OnnxPredictor:
         return Prediction(np.stack(pls).astype(np.float32), np.stack(loss))
 
 
+class HybridPredictor:
+    """Big window from a far predictor (the prior) with a 256 network window around the TX."""
+
+    def __init__(self, near: Predictor, far: Predictor) -> None:
+        """`near` must use the 256 window; `far` sets the size of the whole window."""
+        if near.size != SIZE or far.size < SIZE or near.band != far.band:
+            raise ValueError("near must be a 256 predictor, far at least 256, same band")
+        self.near, self.far = near, far
+        self.name, self.band, self.size = f"{near.name}+{far.name}", near.band, far.size
+
+    def near_origin(self, tx: tuple[float, float]) -> tuple[int, int]:
+        """Top-left of the network window inside the big window for a TX."""
+        return window_origin((self.size, self.size), tx, SIZE)
+
+    def predict(self, height: np.ndarray, tx: np.ndarray) -> Prediction:
+        """Far maps everywhere, then the network maps pasted into their 256 windows."""
+        h, t = prepare_inputs(height, tx, self.size)
+        far = self.far.predict(h[:, 0], t)
+        origins = [self.near_origin((float(r), float(c))) for r, c in t]
+        crops = np.stack([h[i, 0, r0 : r0 + SIZE, c0 : c0 + SIZE]
+                          for i, (r0, c0) in enumerate(origins)])
+        near_tx = np.array([[t[i, 0] - r0, t[i, 1] - c0] for i, (r0, c0) in enumerate(origins)],
+                           dtype=np.float32)
+        near = self.near.predict(crops, near_tx)
+        pl, los = far.pl_db.copy(), far.los.copy()
+        for i, (r0, c0) in enumerate(origins):
+            pl[i, r0 : r0 + SIZE, c0 : c0 + SIZE] = near.pl_db[i]
+            los[i, r0 : r0 + SIZE, c0 : c0 + SIZE] = near.los[i]
+        return Prediction(pl, los)
+
+
 def prior_predictor(band: str, coeffs: list[float] | Path | str = DEFAULT_COEFFS,
-                    device: str = "cpu") -> TorchPredictor:
+                    device: str = "cpu", size: int = SIZE) -> TorchPredictor:
     """E1b prior for one band; coeffs is a list of 5 numbers or the e1b_coeffs.json path."""
     values = coeffs if isinstance(coeffs, list) else load_e1b_coeffs(coeffs)[band]
-    return TorchPredictor(PriorNet(band, values), f"E1b_{band}", band, device)
+    max_batch = max(1, 16 * SIZE**2 // size**2)  # same memory per chunk for big windows
+    name = f"E1b_{band}" if size == SIZE else f"E1b_{band}_{size}"
+    return TorchPredictor(PriorNet(band, values, size), name, band, device, max_batch, size)
 
 
 def load_run(run_dir: Path | str, device: str = "cpu") -> PathlossNet:

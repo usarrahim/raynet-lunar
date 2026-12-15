@@ -2,7 +2,7 @@
 
 ## Status
 - Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
-- Next task: P5.3 planner core; on Colab: finish E4_58_s0 (last epoch + evaluation).
+- Next task: P5.4 decision quality; on Colab: finish E4_58_s0 (last epoch + evaluation).
 - Last update: 2026-12-15
 
 ## Decisions so far
@@ -52,6 +52,17 @@
   The `--compile` speed test did not run yet.
 
 ## Done
+- P5.3 Planner core (2026-12-15): `src/raynet/planner.py`: `LinkBudget` (max PL = P_tx −
+  sensitivity − margin), `SiteCoverage`, `candidate_grid`, `site_coverage`, `greedy` (largest
+  new AOI area, lowest index on a tie), `search_sites` (screen all → rerank top K → greedy).
+  Engine: windows of any size (`prepare_inputs(size=)`, `PriorNet(size=)`,
+  `prior_predictor(size=)`, `PriorModel(size=)`), `HybridPredictor` (network 256 window pasted
+  into a big prior window). Golden cases `tests/golden/planner_cases.json` (link budget + 2
+  greedy cases, for the website tests too). Finding: the 256 window alone is not enough (whole
+  window covered at max PL 120 dB), so sites are judged on a region-sized prior window.
+  `scripts/plan_demo.py` on a 2 km Site01 crop: 3 sites, 98.1% covered, 54.5 s for 256
+  candidates on the laptop GPU (`results/p53_site01_demo.json`, `.png`), prior only (no trained
+  checkpoint on the laptop). Full suite: 102 passed, 1 skipped.
 - P5.2 Real terrain (2026-12-15): new dependency `tifffile` (owner approved).
   `scripts/fetch_terrain.py` downloaded LOLA 5 m/px Site01 (connecting ridge) and Site04
   (Shackleton rim), 40,980,810 and 40,980,806 bytes, 3200×3200 float32, no NaN; sizes and
