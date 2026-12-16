@@ -139,6 +139,13 @@ Approved by the owner on 2026-12-15 (new dependency `tifffile`, downloads of pub
    - **regret** = best true coverage − true coverage of the picked TX (in % of area).
    This measures what the user cares about: "Does the tool pick a good site?"
    It uses the val split only for the final report; the method is built and tuned on dev.
+   - **First result (P5.4, dev, 20 terrains, `results/decision_dev.md`):** the E1b prior
+     already picks well: mean regret 1.18 pp at PL ≤ 90 dB (best site picked on 65% of the
+     terrains) and 0.16-0.35 pp at 100-120 dB; its top 3 contain the true best site on 20/20
+     terrains at 90-110 dB and 19/20 at 120 dB (recall@3 0.95). This supports "screen with
+     the prior, rerank the top K". The rule "TX on the highest ground" is worse than a random
+     site (40.09 vs 28.09 pp at 90 dB): on a 256 m tile a central site matters more than a
+     high one. E3/E4 rows: TBD (their checkpoints are on Drive; run on Colab).
 3. **Speed:** time to search K candidates with the prior, with the network (GPU, CPU, browser),
    compared with the ray tracer time reported for the dataset (TBD, from the dataset paper).
 

@@ -127,6 +127,7 @@ Colab GPU runs of Phases 2-3 can run at the same time as these tasks.
 - [ ] **P5.4 Decision quality.** `src/raynet/decision_eval.py`: on 51-TX terrains, regret of the
   picked site for E1b, E3, E4 (dev first, val for the report). *Accept:* `results/decision_dev.md`,
   later `results/decision_val.md`. *Learn:* why a lower RMSE does not always mean better decisions.
+  (2026-12-16: module + dev run with E1b and two baselines done; E3/E4 rows and val TBD.)
 - [ ] **P5.5 Relays and route.** Relay graph (fewest hops, then largest minimum margin) and
   route profile (signal along a polyline, outage segments). *Accept:* tests on hand-made
   terrains (a wall needs one relay; a flat plane needs none).

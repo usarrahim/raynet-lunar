@@ -95,6 +95,8 @@
   `data/terrain/`), then `python -m raynet.terrain_gap --data-root data/LunarRM --dem data/terrain/*.tif`
 - Planner demo on real terrain: `python scripts/plan_demo.py --dem data/terrain/Site01_final_adj_5mpp_surf.tif
   --row 1400 --col 1400 --size-m 2048 --far 2048 --n-tx 3 --out results/p53_site01_demo` (add `--run runs/<name>` for the network)
+- Decision quality (P5.4): `python -m raynet.decision_eval --data-root data/LunarRM --split dev
+  [--run runs/E3_58_s0 runs/E4_58_s0]` → `results/decision_dev.md`
 - Export ONNX: `python -m raynet.export_onnx --run runs/<name> --out web/public/models/raynet.onnx`
 - Website: `cd web` then `npm install` and `npm run dev`
 

@@ -2,8 +2,8 @@
 
 ## Status
 - Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
-- Next task: P5.4 decision quality; on Colab: finish E4_58_s0 (last epoch + evaluation).
-- Last update: 2026-12-15
+- Next task: P5.5 relays and route (P5.4 waits for E3/E4 checkpoints); on Colab: finish E4_58_s0 (last epoch + evaluation).
+- Last update: 2026-12-16
 
 ## Decisions so far
 - 2026-10-29: Topic and plan fixed in HW1 (RayNet, lunar pathloss maps). The course project
@@ -50,6 +50,14 @@
   `python -m raynet.train --config configs/e4_raynet_58.yaml --data-root <DATA> --seed 0 --out
   /content/drive/MyDrive/raynet/runs --resume auto`, then evaluate dev and val.
   The `--compile` speed test did not run yet.
+
+- P5.4 Decision quality (2026-12-16, partly done): `src/raynet/decision_eval.py` +
+  `tests/test_decision_eval.py` (7 tests). Dev run (20 terrains with 51 TX, 5.8 GHz) with E1b,
+  "highest ground" and the exact random baseline → `results/decision_dev.md` and
+  `results/decision_dev_per_terrain.csv`. E1b mean regret 1.18 / 0.16 / 0.25 / 0.35 pp at
+  90 / 100 / 110 / 120 dB; recall@3 1.00 at 90-110 dB, 0.95 at 120 dB. Still TBD: E3 and E4
+  rows (checkpoints on Drive → run `--run` on Colab or copy `last.pt` to `runs/`), then val
+  for the report.
 
 ## Done
 - P5.3 Planner core (2026-12-15): `src/raynet/planner.py`: `LinkBudget` (max PL = P_tx −
