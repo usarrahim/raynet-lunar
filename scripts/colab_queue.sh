@@ -6,7 +6,7 @@ set -euo pipefail
 
 DRIVE=/content/drive/MyDrive/raynet
 RUNS=$DRIVE/runs_v2
-DATA=/content/data
+DATA_DIR=/content/data
 OFFICIAL=/content/official
 OFFICIAL_COMMIT=fa3ef9b
 WORKERS=2
@@ -19,16 +19,19 @@ say() { echo "$(date -u '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$STATUS"; }
 say "setup start ($(nvidia-smi --query-gpu=name --format=csv,noheader || echo no GPU))"
 cd /content/raynet-lunar
 pip install -q -e . > /dev/null
-if [ ! -f "$DATA/metadata.json" ]; then
+find_data() { find "$DATA_DIR" -name metadata.json -print -quit 2>/dev/null | xargs -r dirname; }
+if [ -z "$(find_data)" ]; then
   say "copying data zip from Drive"
   cp "$DRIVE/data/LunarRM.zip" /content/LunarRM.zip
-  mkdir -p "$DATA" && unzip -q -o /content/LunarRM.zip -d "$DATA" && rm /content/LunarRM.zip
+  mkdir -p "$DATA_DIR" && unzip -q -o /content/LunarRM.zip -d "$DATA_DIR" && rm /content/LunarRM.zip
 fi
+DATA=$(find_data)
+[ -n "$DATA" ] || { say "ERROR: no metadata.json under $DATA_DIR"; exit 1; }
 if [ ! -d "$OFFICIAL" ]; then
   git clone -q https://github.com/anderspearson206/lunar-radiomap-challenge.git "$OFFICIAL"
 fi
 git -C "$OFFICIAL" checkout -q "$OFFICIAL_COMMIT"
-say "setup done, code $(git rev-parse --short HEAD)"
+say "setup done, code $(git rev-parse --short HEAD), data $DATA"
 
 # ---- smoke test (a few batches, about 1-2 minutes) --------------------------
 python -m raynet.train --config configs/e4_raynet_58.yaml --data-root "$DATA" --epochs 1 \
