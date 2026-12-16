@@ -86,6 +86,7 @@
 - Tests: `pytest -q`
 - Lint: `ruff check src tests`
 - Data check: `python -m raynet.check_data --root data/LunarRM`
+- Colab training queue: `nohup bash scripts/colab_queue.sh > /content/queue.log 2>&1 &`
 - Train: `python -m raynet.train --config configs/e3_residual_58.yaml --data-root <root>`
 - Evaluate: `python -m raynet.evaluate --run runs/<name> --split val --data-root <root>`
   (priors: `--model e1|e1b --band 58`; official baseline: `--official <ckpt>_last.pt --official-repo <clone>`)
@@ -112,6 +113,7 @@
 - `docs/07_WEBSITE.md`: demo website specification
 - `docs/08_ROADMAP.md`: ordered tasks with acceptance criteria
 - `docs/09_REPORT_GUIDE.md`: final report and presentation
+- `docs/11_TRAINING_PLAN.md`: training v2 (the 5 runs, the Colab queue) — the CURRENT plan
 - `docs/10_PRODUCT_PLAN.md`: the product (RayNet Planner): tools, engine, planner, real terrain
 - `docs/reference/`: official dataset notes, verified physics prototype, test vectors, HW1 proposal
 - `setup/claude-skills/`: source of the project skills (copied to `.claude/skills/` in the first session)

@@ -1,8 +1,10 @@
 # PROGRESS
 
 ## Status
-- Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
-- Next task: P5.6 export for the website (needs the trained checkpoints) or W6.1 site skeleton; P5.4 waits for E3/E4 checkpoints; on Colab: finish E4_58_s0 (last epoch + evaluation).
+- 2026-12-16: TRAINING RESTARTED FROM ZERO (owner decision). Plan: docs/11_TRAINING_PLAN.md.
+  Runs E4_58, E3_58, E5a_58, E4_415, E0_58 (seed 0) go to `MyDrive/raynet/runs_v2/` with
+  `scripts/colab_queue.sh`. All earlier training results below are superseded (kept, not used).
+- Next: owner switches Colab to a T4 GPU; Claude starts the queue and reports each run.
 - Last update: 2026-12-16
 
 ## Decisions so far
