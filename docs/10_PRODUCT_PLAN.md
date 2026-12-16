@@ -82,6 +82,12 @@ web/                 Vite + TypeScript site. The planner logic is ported from pl
 - The model predicts TX 3 m → RX 1 m. A relay hop is TX 3 m → RX 1 m too, so it is
   conservative (a real relay antenna would be higher). We say this in the UI.
 
+- **First real example (P5.5, `results/p55_site04_relay.json` and `.png`):** on a 2 km
+  crop of Site04 (prior only), the base on the highest inner point reaches 14.9% of the crop;
+  the lowest point (1.9 km away, in the crater-side low ground) needs 2 relays, with hop
+  margins 15.7 / 12.2 / 10.3 dB (256 candidates, 45.7 s on the laptop GPU).
+- Code: `src/raynet/links.py` (`plan_relays`, `best_path`, `link_margins`, `route_profile`).
+
 ## 5. The 256 m limit and how we handle it
 - The network sees one 256×256 window. The engine centres the window on the TX, so the network
   covers about ±128 m around each TX.

@@ -1,0 +1,56 @@
+{
+  "dem": "Site04_final_adj_5mpp_surf.tif",
+  "crop_px": [
+    1300,
+    0,
+    410,
+    410
+  ],
+  "region_shape": [
+    2050,
+    2050
+  ],
+  "band": "58",
+  "predictor": "E1b_58_2050",
+  "target_rule": "lowest",
+  "a": [
+    1847,
+    200
+  ],
+  "b": [
+    662,
+    1687
+  ],
+  "a_b_distance_m": 1901.4189438416774,
+  "a_covers_share": 0.14864961332540155,
+  "found": true,
+  "relays": 2,
+  "path": [
+    [
+      1847,
+      200
+    ],
+    [
+      1856,
+      832
+    ],
+    [
+      960,
+      576
+    ],
+    [
+      662,
+      1687
+    ]
+  ],
+  "hop_margins_db": [
+    15.728759765625,
+    12.247482299804688,
+    10.269180297851562
+  ],
+  "candidates": 256,
+  "seconds": 45.70325049999519,
+  "device": "NVIDIA GeForce RTX 3050 Ti Laptop GPU",
+  "max_pl_db": 120.0,
+  "commit": "f656223+dirty"
+}

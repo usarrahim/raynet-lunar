@@ -2,7 +2,7 @@
 
 ## Status
 - Current phase: Phase 5 (product engine) on the laptop + Phase 2-3 runs on Colab in parallel.
-- Next task: P5.5 relays and route (P5.4 waits for E3/E4 checkpoints); on Colab: finish E4_58_s0 (last epoch + evaluation).
+- Next task: P5.6 export for the website (needs the trained checkpoints) or W6.1 site skeleton; P5.4 waits for E3/E4 checkpoints; on Colab: finish E4_58_s0 (last epoch + evaluation).
 - Last update: 2026-12-16
 
 ## Decisions so far
@@ -60,6 +60,15 @@
   for the report.
 
 ## Done
+- P5.5 Relays and route (2026-12-16): `src/raynet/links.py`: `pl_at_points`, `link_margins`
+  (two-way link, weaker direction), `best_path` (BFS fewest hops, then largest weakest-hop
+  margin, then lowest index), `plan_relays` / `RelayPlan`, `sample_polyline`, `route_profile`
+  / `RouteProfile.outages()`. Golden relay-path cases added to
+  `tests/golden/planner_cases.json`. `tests/test_links.py` (10 tests) with a fake "wall"
+  model: flat → direct, wall with a gap → 1 relay in the gap, closed wall → no chain.
+  `scripts/relay_demo.py` on a 2 km Site04 crop (prior): 2 relays from the highest inner point
+  to the lowest point 1.9 km away, hop margins 15.7 / 12.2 / 10.3 dB
+  (`results/p55_site04_relay.*`). Full suite: 119 passed, 1 skipped.
 - P5.3 Planner core (2026-12-15): `src/raynet/planner.py`: `LinkBudget` (max PL = P_tx −
   sensitivity − margin), `SiteCoverage`, `candidate_grid`, `site_coverage`, `greedy` (largest
   new AOI area, lowest index on a tie), `search_sites` (screen all → rerank top K → greedy).
