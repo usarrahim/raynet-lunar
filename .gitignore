@@ -1,0 +1,17 @@
+# data and large files never go to git
+data/
+runs/
+*.pt
+*.npy
+*.npz
+*.zip
+*.part
+*.onnx.data
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+web/node_modules/
+web/dist/
+kaggle.json
+.env
