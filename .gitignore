@@ -1,6 +1,6 @@
 # data and large files never go to git
-data/
-runs/
+/data/
+/runs/
 *.pt
 *.npy
 *.npz
