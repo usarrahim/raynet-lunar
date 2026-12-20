@@ -94,6 +94,7 @@ class PhysicsFeatures(nn.Module):
             dr = r_max / n_r
         self.size, self.n_theta, self.dr = size, n_theta, dr
         self.n_r = n_r if n_r is not None else math.ceil(r_max / dr)
+        self.export_mode = False
         th = 2 * math.pi * torch.arange(n_theta, dtype=torch.float32) / n_theta
         ii, jj = torch.meshgrid(
             torch.arange(size, dtype=torch.float32),
@@ -110,6 +111,23 @@ class PhysicsFeatures(nn.Module):
         for name, value in grids.items():
             self.register_buffer(name, value, persistent=False)
 
+    def _grids(self, device: torch.device) -> tuple[torch.Tensor, ...]:
+        """Radius, cos, sin, row index, column index.
+
+        Training reuses the buffers. Export rebuilds them with arange so the ONNX
+        file stores the recipe, not a copy of every grid.
+        """
+        if not self.export_mode:
+            return self.r, self.cos, self.sin, self.ii, self.jj
+        dtype = torch.float32
+        step = torch.arange(self.n_theta, device=device, dtype=dtype)
+        theta = 2 * math.pi * step / self.n_theta
+        radius = (torch.arange(self.n_r, device=device, dtype=dtype) + 1) * self.dr
+        axis = torch.arange(self.size, device=device, dtype=dtype)
+        rows = axis.view(-1, 1).expand(self.size, self.size)
+        cols = axis.view(1, -1).expand(self.size, self.size)
+        return radius, torch.cos(theta), torch.sin(theta), rows, cols
+
     def tx_height(self, height: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
         """TX antenna height z_tx = H(tx) + 3 m, shape (B, 1, 1)."""
         b, s = height.shape[0], self.size
@@ -120,9 +138,10 @@ class PhysicsFeatures(nn.Module):
     def polar_points(self, tx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Pixel coordinates (y, x), each (B, T, R), of the polar sample points around the TX."""
         b = tx.shape[0]
+        radius, cos, sin, _rows, _cols = self._grids(tx.device)
         tr, tc = tx[:, 0].view(b, 1, 1), tx[:, 1].view(b, 1, 1)
-        yy = tr + self.sin.view(1, -1, 1) * self.r.view(1, 1, -1)
-        xx = tc + self.cos.view(1, -1, 1) * self.r.view(1, 1, -1)
+        yy = tr + sin.view(1, -1, 1) * radius.view(1, 1, -1)
+        xx = tc + cos.view(1, -1, 1) * radius.view(1, 1, -1)
         return yy, xx
 
     def to_polar(self, image: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
@@ -150,7 +169,8 @@ class PhysicsFeatures(nn.Module):
         hs = self.to_polar(height, tx)[:, 0]
         inside = ((xx >= 0) & (xx <= s - 1) & (yy >= 0) & (yy <= s - 1)).float()
         z_tx = self.tx_height(height, tx)
-        r = self.r.view(1, 1, -1).expand_as(hs)
+        radius, _cos, _sin, _rows, _cols = self._grids(height.device)
+        r = radius.view(1, 1, -1).expand_as(hs)
         alpha = torch.atan2(hs - z_tx, r)
         horizon, idx = scan_max_exclusive(alpha)
         z_rx = hs + RX_H_M
@@ -180,9 +200,10 @@ class PhysicsFeatures(nn.Module):
     def to_cartesian(self, polar: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
         """Sample polar maps (B, C, T, R) at every pixel's (r, theta) -> (B, C, S, S)."""
         b, s = polar.shape[0], self.size
+        _radius, _cos, _sin, rows, cols = self._grids(tx.device)
         polar = torch.cat([polar, polar[:, :, :1, :]], dim=2)  # wrap theta (2 pi = 0)
-        dy = self.ii.view(1, s, s) - tx[:, 0].view(b, 1, 1)
-        dx = self.jj.view(1, s, s) - tx[:, 1].view(b, 1, 1)
+        dy = rows.view(1, s, s) - tx[:, 0].view(b, 1, 1)
+        dx = cols.view(1, s, s) - tx[:, 1].view(b, 1, 1)
         rr = torch.sqrt(dx * dx + dy * dy)
         tt = torch.atan2(dy, dx)
         tt = torch.where(tt < 0, tt + 2 * math.pi, tt)
@@ -199,8 +220,9 @@ class PhysicsFeatures(nn.Module):
     ) -> torch.Tensor:
         """3D TX -> RX distance in metres for every pixel, shape (B, 1, S, S)."""
         b, s = height.shape[0], self.size
-        dy = self.ii.view(1, s, s) - tx[:, 0].view(b, 1, 1)
-        dx = self.jj.view(1, s, s) - tx[:, 1].view(b, 1, 1)
+        _radius, _cos, _sin, rows, cols = self._grids(tx.device)
+        dy = rows.view(1, s, s) - tx[:, 0].view(b, 1, 1)
+        dx = cols.view(1, s, s) - tx[:, 1].view(b, 1, 1)
         rr = torch.sqrt(dx * dx + dy * dy).unsqueeze(1)
         return torch.sqrt(rr**2 + (height + RX_H_M - z_tx.view(b, 1, 1, 1)) ** 2)
 

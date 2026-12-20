@@ -19,7 +19,9 @@ from torch.utils.data import DataLoader
 from raynet.data import LunarRMDataset, dihedral_point, make_datasets
 from raynet.index import find_data_root
 from raynet.metrics import COVERAGE_ACC_DB, MetricAccumulator
+from raynet.models.official import load_official
 from raynet.models.prior import PriorModel
+from raynet.models.wrapper import PathlossNet
 from raynet.physics import BAND_HZ, PhysicsFeatures
 from raynet.run_info import device_name, git_commit
 
@@ -207,6 +209,22 @@ def load_band_hz(root: Path, band: str) -> float:
     return float(meta.get("bands_hz", BAND_HZ)[band])
 
 
+def _torch_load(path: Path) -> dict:
+    """Load a checkpoint onto CPU."""
+    try:
+        return torch.load(path, map_location="cpu", weights_only=False)
+    except TypeError:
+        return torch.load(path, map_location="cpu")
+
+
+def build_run(run_dir: Path, device: str) -> tuple[PathlossNet, str]:
+    """PathlossNet from last.pt. The band comes from model_config."""
+    payload = _torch_load(run_dir / "last.pt")
+    model = PathlossNet.from_config(payload["model_config"])
+    model.load_state_dict(payload["model"])
+    return model.to(device), str(payload["model_config"]["band"])
+
+
 def build_prior(kind: str, coeffs_path: Path, band: str) -> PriorModel:
     """E1 has no coefficients. E1b reads the five numbers for this band."""
     if kind == "e1":
@@ -221,9 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-root", required=True)
     parser.add_argument("--split", required=True, choices=("dev", "val"))
     group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument("--run", help="Trained run folder. Added in a later phase.")
+    group.add_argument("--run", help="Trained run folder (reads last.pt).")
     group.add_argument("--model", choices=("e1", "e1b"))
-    group.add_argument("--official", help="Official checkpoint. Added in a later phase.")
+    group.add_argument("--official", help="Official RadioWNet checkpoint.")
     parser.add_argument("--official-repo", default=None)
     parser.add_argument("--band", choices=("58", "415"))
     parser.add_argument("--out", default=None)
@@ -234,27 +252,43 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--coeffs", default="results/e1b_coeffs.json")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     args = parser.parse_args(argv)
-    if args.run is not None or args.official is not None:
-        print("evaluate of a trained run or the official model is added in a later phase")
-        return 2
-    if args.band is None:
+    if args.official is not None and not args.official_repo:
+        parser.error("--official-repo is required with --official")
+    if args.model is not None and args.band is None:
         parser.error("--band is required with --model e1 or e1b")
+    if args.official is not None and args.band is None:
+        parser.error("--band is required with --official")
     root = find_data_root(args.data_root)
-    data = load_split(root, args.split, args.band, args.dev_file)
+    if args.run is not None:
+        model, band = build_run(Path(args.run), args.device)
+        label = Path(args.run).name
+        if args.band is not None and args.band != band:
+            parser.error(f"--band {args.band} does not match the run band {band}")
+    elif args.official is not None:
+        model = load_official(args.official, args.official_repo, root, args.device)
+        band = args.band
+        label = f"E0_{band}_s0"
+    else:
+        band = args.band
+        model = build_prior(args.model, Path(args.coeffs), band)
+        label = f"{args.model}_{band}"
+        summary_model = args.model
+    if args.run is not None or args.official is not None:
+        summary_model = label
+    data = load_split(root, args.split, band, args.dev_file)
     loader = DataLoader(data, batch_size=args.batch_size, shuffle=False, num_workers=0)
-    model = build_prior(args.model, Path(args.coeffs), args.band)
     started = time.perf_counter()
     rows, pooled = evaluate_loader(
         model,
         loader,
-        load_band_hz(root, args.band),
+        load_band_hz(root, band),
         args.device,
         args.tta,
         args.max_batches,
     )
     summary = {
-        "model": args.model,
-        "band": args.band,
+        "model": summary_model,
+        "band": band,
         "split": args.split,
         "params": count_params(model),
         "commit": git_commit(),
@@ -263,11 +297,11 @@ def main(argv: list[str] | None = None) -> int:
         "n_maps": len(rows),
         **pooled,
     }
-    out = Path(args.out) if args.out else Path("results") / "eval" / f"{args.model}_{args.band}"
+    out = Path(args.out) if args.out else Path("results") / "eval" / label
     write_report(out, args.split, rows, summary)
     rmse = summary["rmse_db"]
     text = "n/a" if rmse is None else f"{rmse:.3f} dB"
-    print(f"{args.model} {args.band} {args.split}: RMSE {text} on {len(rows)} maps")
+    print(f"{label} {band} {args.split}: RMSE {text} on {len(rows)} maps")
     print(f"wrote {out}")
     return 0
 

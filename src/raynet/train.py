@@ -151,8 +151,26 @@ def _apply_overrides(cfg: dict, updates: dict) -> dict:
         cfg["train"]["limit_batches"] = updates["limit_batches"]
     if updates.get("dev_max_batches") is not None:
         cfg["eval"]["dev_max_batches"] = updates["dev_max_batches"]
+    if updates.get("dev_file"):
+        cfg["data"]["dev_file"] = updates["dev_file"]
+    if updates.get("e1b_coeffs"):
+        cfg["data"]["e1b_coeffs"] = updates["e1b_coeffs"]
     cfg["device"] = updates["device"]
     return cfg
+
+
+def _loader_kwargs(device: str, workers: int) -> dict:
+    """Pinned pages on CUDA, and workers that stay alive between epochs."""
+    cuda = str(device).startswith("cuda")
+    extra = {"num_workers": workers, "pin_memory": cuda}
+    if cuda and workers > 0:
+        extra["persistent_workers"] = True
+    return extra
+
+
+def _to(value: torch.Tensor, device: str) -> torch.Tensor:
+    """Move a batch tensor. Overlaps the copy with compute when the pages are pinned."""
+    return value.to(device, non_blocking=str(device).startswith("cuda"))
 
 
 def _build_model(cfg: dict, root: Path, device: str) -> PathlossNet:
@@ -185,10 +203,10 @@ def dev_rmse(
         for step, batch in enumerate(loader):
             if max_batches is not None and step >= max_batches:
                 break
-            height = batch["height"].to(device)
-            tx = batch["tx"].to(device)
-            pl = batch["pl"].to(device)
-            mask = batch["mask"].to(device)
+            height = _to(batch["height"], device)
+            tx = _to(batch["tx"], device)
+            pl = _to(batch["pl"], device)
+            mask = _to(batch["mask"], device)
             pred = model(height, tx)
             err = (pred - pl).double()
             weights = mask.double()
@@ -327,6 +345,8 @@ def run(
     save_every_steps: int = 300,
     run_name: str | None = None,
     stop_after_updates: int | None = None,
+    dev_file: str | None = None,
+    e1b_coeffs: str | None = None,
 ) -> int:
     """Train or resume. `stop_after_updates` is for the mid-epoch resume test."""
     cfg = load_config(config_path)
@@ -341,11 +361,16 @@ def run(
             "limit_batches": limit_batches,
             "dev_max_batches": dev_max_batches,
             "device": chosen,
+            "dev_file": dev_file,
+            "e1b_coeffs": e1b_coeffs,
         },
     )
-    root = find_data_root(data_root)
     name = run_name or f"{cfg['id']}_{cfg['band']}_s{cfg['seed']}"
     run_dir = Path(out) / name
+    if resume == "auto" and (run_dir / "DONE").is_file():
+        print(f"already finished: {run_dir}")
+        return 0
+    root = find_data_root(data_root)
     run_dir.mkdir(parents=True, exist_ok=True)
     last_path = run_dir / "last.pt"
     if resume is None and last_path.is_file():
@@ -392,7 +417,7 @@ def run(
         parts["dev"],
         batch_size=batch,
         shuffle=False,
-        num_workers=workers,
+        **_loader_kwargs(chosen, workers),
     )
     dev_cap = cfg["eval"].get("dev_max_batches")
     dev_every = int(cfg["eval"].get("dev_every", 1))
@@ -427,7 +452,9 @@ def run(
         best_epoch = ckpt["best_dev_epoch"]
 
     if start_epoch >= epochs_n:
-        _finish_summary(run_dir, cfg, name, full_steps, _count_params(model), chosen)
+        if not (run_dir / "DONE").is_file():
+            _finish_summary(run_dir, cfg, name, full_steps, _count_params(model), chosen)
+        print(f"already finished: {run_dir}")
         return 0
 
     updates = 0
@@ -446,7 +473,7 @@ def run(
             parts["train"],
             batch_size=batch,
             sampler=sampler,
-            num_workers=workers,
+            **_loader_kwargs(chosen, workers),
         )
         model.train()
         losses: list[float] = []
@@ -455,10 +482,10 @@ def run(
         started = time.perf_counter()
         for local, batch_item in enumerate(loader):
             step_in_epoch = step0 + local
-            height = batch_item["height"].to(chosen)
-            tx = batch_item["tx"].to(chosen)
-            pl = batch_item["pl"].to(chosen)
-            mask = batch_item["mask"].to(chosen)
+            height = _to(batch_item["height"], chosen)
+            tx = _to(batch_item["tx"], chosen)
+            pl = _to(batch_item["pl"], chosen)
+            mask = _to(batch_item["mask"], chosen)
             opt.zero_grad(set_to_none=True)
             used_lr = float(opt.param_groups[0]["lr"])
             device_type = "cuda" if use_amp else "cpu"
@@ -528,6 +555,7 @@ def run(
             best_rmse, best_epoch, full_steps,
         )
         start_step = 0
+        del loader
 
     _finish_summary(run_dir, cfg, name, full_steps, _count_params(model), chosen)
     print(f"wrote {run_dir}")
@@ -585,6 +613,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--log-every", type=int, default=50)
     parser.add_argument("--save-every-steps", type=int, default=300)
     parser.add_argument("--run-name", default=None)
+    parser.add_argument("--dev-file", default=None)
+    parser.add_argument("--e1b-coeffs", default=None)
     args = parser.parse_args(argv)
     return run(
         args.config,
@@ -601,6 +631,8 @@ def main(argv: list[str] | None = None) -> int:
         log_every=args.log_every,
         save_every_steps=args.save_every_steps,
         run_name=args.run_name,
+        dev_file=args.dev_file,
+        e1b_coeffs=args.e1b_coeffs,
     )
 
 

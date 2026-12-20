@@ -125,3 +125,15 @@ def test_resume_mid_epoch_matches_one_run(tmp_path):
     assert left["step_in_epoch"] == 0
     for name, value in left["model"].items():
         assert torch.allclose(value, right["model"][name], atol=1e-6)
+
+
+def test_finished_run_prints_and_returns(tmp_path, capsys):
+    """A DONE file makes --resume auto return immediately, without opening the data."""
+    config = tmp_path / "e2.yaml"
+    config.write_text("id: E2\nband: '58'\nseed: 0\n", encoding="utf-8")
+    run_dir = tmp_path / "out" / "E2_58_s0"
+    run_dir.mkdir(parents=True)
+    (run_dir / "DONE").write_text("ok\n", encoding="utf-8")
+    code = run(config, tmp_path / "missing", tmp_path / "out", resume="auto")
+    assert code == 0
+    assert f"already finished: {run_dir}" in capsys.readouterr().out

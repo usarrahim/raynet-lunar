@@ -90,7 +90,8 @@ class PolarBranch(nn.Module):
         self.out_channels = c
 
     def set_export_mode(self, on: bool) -> None:
-        """Use the ONNX-safe scan instead of torch.cummax."""
+        """Use the ONNX-safe scan, and build polar grids inside forward."""
+        self.physics.export_mode = on
         for module in self.blocks:
             if isinstance(module, RayScan):
                 module.export_mode = on

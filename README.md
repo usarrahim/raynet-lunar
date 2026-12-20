@@ -20,7 +20,17 @@ pip install -e ".[dev,export]"
 ## Results
 
 <!-- results:start -->
-TBD
+| model | band | val RMSE | NLOS-core RMSE | border RMSE | LoS-core RMSE | coverage acc @120 dB | params |
+|---|---|---|---|---|---|---|---|
+| E1 | 58 | 14.491 | 32.851 | 25.648 | 5.036 | 0.829 | 0 |
+| E1 | 415 | 8.143 | 12.805 | 14.189 | 3.908 | 0.999 | 0 |
+| E1b | 58 | 6.982 | 8.903 | 14.950 | 4.846 | 0.967 | 0 |
+| E1b | 415 | 6.044 | 7.880 | 11.578 | 3.904 | 0.999 | 0 |
+| E0 | 58 | TBD | TBD | TBD | TBD | TBD | TBD |
+| E3 | 58 | 6.982 | 8.903 | 14.949 | 4.846 | 0.967 | 2329225 |
+| E4 | 58 | 6.982 | 8.903 | 14.949 | 4.846 | 0.967 | 2367913 |
+| E5a | 58 | TBD | TBD | TBD | TBD | TBD | TBD |
+| E4 | 415 | 6.043 | 7.879 | 11.577 | 3.904 | 0.999 | 2367913 |
 <!-- results:end -->
 
 ## Data and licence

@@ -105,10 +105,11 @@ sampler draws `k` from the epoch generator (`manual_seed(seed * 100_003 + epoch)
 and passes the pair `(idx, k)` into the dataset. Implemented in phase C. An int
 index returns `k = 0`.
 
-### Evaluate in this phase
+### Evaluate priors in phase B
 
-`--model e1` and `--model e1b` are implemented. `--run` and `--official` stop with
-a short message and exit code 2. Those paths need the trained nets from later phases.
+`--model e1` and `--model e1b` were the only model paths in phase B.
+`--run` and `--official` arrived in phase D. Region LoS was already the shared
+`PhysicsFeatures` grid, so those paths did not need a new region definition.
 
 ### 512-window prior compared on the inner area
 
@@ -152,3 +153,162 @@ regions stay comparable. TTA still averages only the pathloss prediction.
 `DihedralSampler` yields `(idx, k)`. The dataset applies that k in `get`. A
 resume skips finished batches but still draws their k values, so the remaining
 batches match an uninterrupted run.
+
+## 2026-12-20 — Phase D
+
+### Finished run
+
+`--resume auto` on a folder that already has `DONE` prints
+`already finished: <run_dir>` and returns 0 before it opens the dataset.
+
+### CUDA loaders
+
+On a CUDA device the train and dev loaders set `pin_memory=True`. When
+`num_workers > 0` they also set `persistent_workers=True`. Batch tensors use
+`.to(device, non_blocking=True)`. CPU runs keep pinning and non-blocking off.
+
+### Official repo, commit fa3ef9b (read, not copied)
+
+`train.py` exposes `build_parser`, `make_loaders`, and `main`.
+`make_loaders(ld, args)` builds `LunarRadioMapDataset` for `split="train"`
+(augment on unless `--no-augment`) and `split="val"` (augment off), then
+`DataLoader(..., pin_memory=True, persistent_workers=num_workers > 0)`.
+It returns `(train_loader, val_loader, train_ds)`. `main` reads `pl_min` and
+`pl_max` from that dataset. Those are the global `pathloss_range_db`, not the
+per-band range.
+
+`LunarRadioMapDataset` stores `self.rows` from the index CSV and
+`self.samples` as pairs `(row_index, band)`.
+
+A checkpoint holds `model`, `opt`, `sched`, `lr_sched`, `epoch`, `best`,
+`args`, and `metrics`. The weight key is `model`. `args["phase"]` is
+`firstU` or `secondU`.
+
+`RadioWNet(inputs, phase).forward` returns a list `[output1, output2]`.
+`firstU` trains output 0. `secondU` trains output 1. `inputs=2` when the band
+is not `both`.
+
+Default `run_name` is `radiownet_{band}_{loss}_{phase}`, filled in the
+official `__main__` after `parse_args`, not inside `build_parser`. `secondU`
+turns a missing `--init-from` into `"auto"`. `"auto"` loads `_best.pt` first
+and `_last.pt` second. `_best.pt` was chosen on the real val split, so this
+wrapper refuses `auto` and the pipeline passes the firstU `_last.pt` explicitly.
+
+Our replacement `make_loaders` keeps the official signature. Train samples
+are the official train split with dev terrains removed. The loader that the
+official code calls "val" is the official train split filtered to the dev
+terrains, with augment off. The real val split is never opened. The two
+terrain sets must be disjoint and the dev set must not be empty.
+
+`run_official` writes `<out>/<run_name>_wrapper.json` with the dev-file sha1,
+both commits, and the sample counts.
+
+### Smoke dev cap
+
+The smoke stage trains E4 for 3 batches and 1 epoch. It also passes
+`--dev-max-batches 2`. BUILD_PLAN does not name that cap. Without it the smoke
+run would score all 1306 dev maps.
+
+### Pipeline paths
+
+Training and prior evaluation use `work/splits/dev_terrains.txt` and
+`work/results/e1b_coeffs.json`. The pipeline passes those paths with
+`--dev-file` and `--e1b-coeffs` (and `--coeffs` for evaluate). The copies
+inside the YAML files are not the Colab paths.
+
+### Colab torch
+
+The notebook installs the package with `pip install -e /content/raynet --no-deps`,
+then installs numpy, scipy, pyyaml, matplotlib, and tifffile. That leaves
+Colab's CUDA torch in place. `pyproject.toml` depends on `torch>=2.2`, so a
+normal `pip install -e` could replace it.
+
+### Drive zip path
+
+`DATA_ZIP` is `/content/drive/MyDrive/raynet/data/LunarRM.zip` (BUILD_PLAN §9.4).
+The code bundle and the work folder stay under `MyDrive/raynet-crc/`.
+
+### Smoke folder
+
+A half-finished `work/smoke_run` makes `train.py` exit 2 because `last.pt` is
+already there and `--resume` was not passed. The smoke stage deletes that folder
+with `shutil.rmtree(..., ignore_errors=True)` before it starts.
+
+### Finished official phases
+
+`firstU` is skipped when `radiownet_58_masked_firstU_last.pt` has `epoch == 11`
+(12 epochs, saved index 11) or when `secondU_last.pt` already exists. `secondU`
+is skipped when its checkpoint has `epoch == 3`. Opening a finished official run
+rewrites `summary.json` with `best: inf`, so those calls are not made.
+
+### Torchvision stub
+
+`run_official.load_train_module` calls `_stub_torchvision()` before it executes
+the official `train.py`. That file imports `radiounet`, which imports
+`torchvision`. The laptop does not have torchvision. Colab does, so the stub
+returns immediately there.
+
+### Bundle and the copied data zip
+
+`*.egg-info` directories stay out of `raynet_bundle.zip`. After `prepare_data`
+unpacks a zip it copied onto local disk, it deletes that copy. The zip on Drive
+is not deleted.
+
+## 2026-12-20 — Phase E
+
+### Missing results stay TBD
+
+`results_table`, `hypotheses`, `figures`, and `timing` read
+`work/results/eval/*/{val_summary.json,val_per_map.csv}`. A missing run is the
+word TBD. They do not fill in a number. Example maps need the val height maps,
+so that figure is left as TBD.
+
+H1 passes at a pooled RMSE drop of at least 0.3 dB and a per-map Wilcoxon
+p below 0.05. H2 passes when at least half of the SSE drop is in NLOS-core
+plus the border. H2b passes when E4 beats E5a on the same Wilcoxon rule.
+H3 also needs an inference time under 500 ms. Seed variance is not included.
+
+## 2026-12-20 — Phase F
+
+### ONNX scan
+
+`set_export_mode(True)` is turned on before export. The learned horizon then
+uses `scan_max_inclusive`, which matches `torch.cummax`. The physics horizon
+already uses `scan_max_exclusive` in every forward, including export.
+The file is saved again with `save_as_external_data=False`, so there is no
+`.onnx.data` sidecar.
+
+### Window minimum
+
+`prepare_inputs` subtracts the per-window minimum, as in BUILD_PLAN §10.1.
+Elevation features use height differences, so they do not change. The learned
+height channel does change, because training saw absolute metres.
+
+## 2026-12-20 — Phase G
+
+### ONNX file size
+
+Export sets `export_mode` on the Cartesian physics and on the polar branch.
+In that mode the radius and angle grids are built with `arange` inside
+`forward`, not stored as buffers. `torch.onnx.export` is called with
+`optimize=False`, because the optimizer would still bake those grids in as
+constants. The parity limit stays 0.01 dB. The size test requires
+`raynet_*.onnx` at most 12 MB and `prior_*.onnx` at most 1 MB.
+
+### H3 clock
+
+H3 uses `onnx_cpu_s` only. A torch time does not pass or fail the speed claim.
+The export stage writes that field into `timing.json` after the ONNX files
+exist, then rewrites `hypotheses.md`. It does not measure the torch time again.
+An export whose files exist but whose ONNX times are still null is not done.
+
+### Terrain, decision, package
+
+A missing `--terrain` folder (default `MyDrive/raynet/data/terrain`) is SKIP,
+not FAIL, and the stage is tried again next session.
+`decision` is its own stage so a finished analysis is not repeated.
+`--decision-terrains` and `--decision-sites` limit the dev subset. The default
+is every dev terrain that has at least 51 transmitters.
+`raynet_results.zip` contains results, models, web assets, and
+`runs/*/{metrics.csv,summary.json,config.yaml}`. Checkpoints stay in the work
+folder and are not zipped.

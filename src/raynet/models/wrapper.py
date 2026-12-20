@@ -123,7 +123,8 @@ class PathlossNet(nn.Module):
         )
 
     def set_export_mode(self, on: bool) -> None:
-        """Turn the ONNX-safe scan on or off. No effect on E2 and E3."""
+        """ONNX-safe scan, and grids built inside forward so they are not file constants."""
+        self.physics.export_mode = on
         if self.polar is not None:
             self.polar.set_export_mode(on)
 

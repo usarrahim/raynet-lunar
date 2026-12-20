@@ -58,3 +58,54 @@ Checked here: ruff clean, `pytest -q` — 65 passed.
 Not run here: `raynet.train` on LunarRM, `raynet.calibrate`, full `raynet.evaluate`.
 
 Next: phase D, after the owner confirms step 1 and the step 3 train smoke.
+
+## Phase D — pipeline, official wrapper, bundle (2026-12-20)
+
+Done on the laptop with CPU torch. No training, no calibration, no full-data evaluation, no clone of the official repo.
+
+Before the phase:
+- A finished run with `--resume auto` prints `already finished: <run_dir>` and returns 0.
+- CUDA train and dev loaders use `pin_memory`, `persistent_workers` when `num_workers > 0`, and `non_blocking=True`.
+
+Phase D:
+- `pipeline.py` stages env through e0. analysis, export, terrain, web_assets, package are listed as not available and skipped.
+- `evaluate.py` loads `--run` from `last.pt` and `--official` through the wrapper. Region LoS stays `PhysicsFeatures` (T=720).
+- `models/official.py` and `run_official.py` call the official repo. They do not copy its source. Names match commit fa3ef9b (see DECISIONS.md).
+- `scripts/make_bundle.py` and `notebooks/colab_pipeline.ipynb`.
+
+Checked here: ruff clean, `pytest -q` — 77 passed, 1 skipped (RadioWNet load; the official clone is not on this machine).
+
+Not run here: `raynet.train` on LunarRM, `raynet.calibrate`, full `raynet.evaluate`, the e0 clone, `make_bundle` on the real tree (the unit test built a temp zip).
+
+## Phase E and phase F — analysis and ONNX (2026-12-20)
+
+Done on the laptop with CPU torch. No training and no full-data evaluation.
+
+Before the phases:
+- Colab `DATA_ZIP` points at `MyDrive/raynet/data/LunarRM.zip`.
+- The smoke stage deletes a half-written `smoke_run` before it trains.
+- A finished official firstU (epoch 11, or a secondU checkpoint) and a finished secondU (epoch 3) are not started again.
+- `run_official` stubs torchvision before it loads the official trainer.
+- The bundle skips `*.egg-info`. `prepare_data` deletes the local copy of the zip, not the Drive file.
+
+Phase E: `results_table.py`, `hypotheses.py`, `figures.py`, `timing.py`. The pipeline `analysis` stage writes `work/results/results.md`, `hypotheses.md`, `figures/`, and `timing.json`. A missing run is TBD.
+
+Phase F: `engine.py`, `export_onnx.py`. The pipeline `export` stage writes `work/models/raynet_58.onnx`, `raynet_415.onnx`, and `model_card.json` from the two E4 checkpoints. The parity test exports a random width-8 E4 and the prior on CPU.
+
+Checked here: ruff clean, `pytest -q` — 91 passed, 1 skipped (RadioWNet load; the official clone is not on this machine).
+
+Not run here: training, calibration, full evaluation, export of the real E4 checkpoints.
+
+## Phase G — terrain, planner, package (2026-12-20)
+
+Done on the laptop with CPU torch. No training and no full-data evaluation.
+
+Before the phase:
+- ONNX grids are computed inside `forward` when `export_mode` is on, and export uses `optimize=False`. Size limits are 12 MB for `raynet_*.onnx` and 1 MB for `prior_*.onnx`.
+- H3 reads `onnx_cpu_s`. The export stage fills that field and rewrites the hypothesis report.
+
+Phase G: `terrain.py`, `planner.py`, `links.py`, `decision_eval.py`, `demos.py`, `web_assets.py`, `package.py`, golden cases, and the demo scripts. Pipeline stages `decision`, `terrain`, `web_assets`, and `package` are real. A missing terrain folder is SKIP. The results zip does not contain `last.pt`.
+
+Checked here: ruff clean, `pytest -q` — 108 passed, 1 skipped (RadioWNet load; the official clone is not on this machine).
+
+Not run here: training, calibration, full evaluation, LOLA download, terrain gap on the real DEM, decision eval on LunarRM.

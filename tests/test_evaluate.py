@@ -122,3 +122,41 @@ def test_region_los_comes_from_physics():
     _, summary = evaluate_loader(_ZeroNet(), loader, 5.775e9, "cpu", tta=False, max_batches=1)
     share = summary["regions"]["los_core"]["pixel_share"]
     assert share == pytest.approx(1.0)
+
+
+def test_run_folder_loads_last_pt(tmp_path):
+    """--run rebuilds PathlossNet from last.pt and writes the val summary."""
+    from raynet.models.wrapper import PathlossNet, Ranges
+
+    write_tiny_dataset(tmp_path)
+    (tmp_path / "metadata.json").write_text(
+        '{"bands_hz": {"415": 415000000.0, "58": 5775000000.0}}\n',
+        encoding="utf-8",
+    )
+    net = PathlossNet("e2", "58", Ranges(0.0, 100.0, 20.0, 200.0), [0, 1, 1, 0, 0], width=8)
+    run_dir = tmp_path / "runs" / "E2_58_s0"
+    run_dir.mkdir(parents=True)
+    torch.save({"model": net.state_dict(), "model_config": net.config()}, run_dir / "last.pt")
+    out = tmp_path / "eval"
+    code = main(
+        [
+            "--data-root",
+            str(tmp_path),
+            "--split",
+            "val",
+            "--run",
+            str(run_dir),
+            "--out",
+            str(out),
+            "--device",
+            "cpu",
+            "--batch-size",
+            "1",
+        ]
+    )
+    assert code == 0
+    summary = json.loads((out / "val_summary.json").read_text(encoding="utf-8"))
+    assert summary["model"] == "E2_58_s0"
+    assert summary["band"] == "58"
+    assert summary["n_maps"] == 1
+    assert math.isfinite(summary["rmse_db"])
