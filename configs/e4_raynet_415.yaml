@@ -1,0 +1,5 @@
+base: base.yaml
+id: E4
+band: "415"
+model:
+  kind: e4

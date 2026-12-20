@@ -1,0 +1,5 @@
+base: base.yaml
+id: E2
+band: "58"
+model:
+  kind: e2

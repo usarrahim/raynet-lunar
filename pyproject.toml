@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "raynet"
+version = "0.1.0"
+description = "Lunar pathloss maps from a physics prior and a small network."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Abdurrahim Yılmaz" }]
+dependencies = [
+    "torch>=2.2",
+    "numpy",
+    "scipy",
+    "pyyaml",
+    "matplotlib",
+    "tifffile>=2023.7",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+export = ["onnx", "onnxruntime", "onnxscript"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["raynet"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

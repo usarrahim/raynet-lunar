@@ -1,0 +1,23 @@
+# Shared training budget for all trained experiments. Experiments override only what they test.
+id: E3
+band: "58"
+seed: 0
+model:
+  kind: e3          # e2 = direct, e3 = residual on E1b, e4 = RayNet, e5a = RayNet without scan
+  width: 24
+train:
+  epochs: 16
+  batch_size: 16
+  lr: 1.0e-3
+  weight_decay: 1.0e-4
+  warmup_epochs: 1
+  lr_min: 1.0e-5
+  grad_clip: 1.0
+  amp: true
+  augment: true     # 8 dihedral transforms, train only
+  num_workers: 2
+data:
+  dev_file: splits/dev_terrains.txt
+  e1b_coeffs: results/e1b_coeffs.json
+eval:
+  dev_every: 1

@@ -1,0 +1,5 @@
+base: base.yaml
+id: E3
+band: "58"
+model:
+  kind: e3

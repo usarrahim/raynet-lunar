@@ -1,0 +1,13 @@
+# Pinned versions from the phase A environment (2026-12-19).
+# Install CPU PyTorch first (run book step 0). Do not reinstall torch from this file.
+# Colab already has a CUDA torch; pip install -e . must not replace it.
+numpy==2.4.6
+scipy==1.17.1
+pyyaml==6.0.5
+matplotlib==3.11.2
+tifffile==2026.3.3
+pytest==9.2.0
+ruff==0.17.8
+onnx==1.24.0
+onnxruntime==1.32.0
+onnxscript==0.7.2

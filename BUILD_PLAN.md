@@ -197,7 +197,7 @@ raynet-crc/                     (repo root)
   PROGRESS.md                   what is done; real GPU hours used
   LICENSE                       MIT
   pyproject.toml
-  requirements.txt              pinned versions used on Colab/Kaggle
+  requirements.txt              pinned versions used on Colab
   .gitignore
   .github/workflows/ci.yml      ruff + pytest on CPU (no data)
   .github/workflows/pages.yml   build and deploy the website
@@ -213,7 +213,7 @@ raynet-crc/                     (repo root)
   results/                      small result files (json, csv, md, png), committed
     e1b_coeffs.json
     eval/<model>_<band>/{dev,val}_summary.json, ..._per_map.csv
-    runs/<run>/metrics.csv, summary.json      (copied from Drive/Kaggle after training)
+    runs/<run>/metrics.csv, summary.json      (from raynet_results.zip after training)
     figures/*.png (+ .csv with the plotted data)
     tables/*.md
   src/raynet/
@@ -247,11 +247,10 @@ raynet-crc/                     (repo root)
     planner.py       link budget, coverage, site search, greedy
     links.py         relay chains, route profile
     decision_eval.py decision quality on multi-TX terrains (CLI)
+    pipeline.py      the whole Colab job as resumable stages (CLI, §9.6)
   scripts/
     make_dev_split.py
-    kaggle_train.ipynb          training notebook for Kaggle (headless "Save & Run All")
-    colab_train.ipynb           same for Colab (interactive)
-    queue.sh                    run several trainings in a row (Colab/Kaggle)
+    make_bundle.py              zip the code for Colab (§9.5)
     fetch_terrain.py            download LOLA DEMs (real terrain)
     make_web_assets.py          tiles, regions, golden cases, model card for the website
     plan_demo.py                T2 demo on real terrain (PNG + JSON)
@@ -261,13 +260,13 @@ raynet-crc/                     (repo root)
     golden/planner_cases.json   shared by Python and website tests
     test_*.py                   one per module (§12)
   web/                          the website (§13)
-  notebooks/                    (optional) analysis notebooks that only call package code
+  notebooks/colab_pipeline.ipynb  the Colab notebook (§9.7); thin, calls raynet.pipeline
 ```
 
 ### 4.2 `.gitignore` must contain
 ```
 data/  runs/  *.pt  *.npy  *.npz  *.part  .venv/  __pycache__/  .pytest_cache/  .ruff_cache/
-web/node_modules/  web/dist/  kaggle.json  .env  *.onnx.data
+web/node_modules/  web/dist/  kaggle.json  .env  *.onnx.data  *.egg-info/  dist/  work_smoke/
 ```
 (ONNX files for the website are committed only from `web/public/models/`, each ≤ 30 MB.)
 
@@ -1002,49 +1001,98 @@ eval:
 Experiment files only set `base: base.yaml`, `id`, `band`, `model.kind` (example
 `e4_raynet_58.yaml`: `id: E4`, `band: "58"`, `model: {kind: e4}`).
 
-### 9.3 Where training runs
-- **Kaggle (recommended for long runs).** "Save Version → Save & Run All (Commit)" runs the
-  notebook on Kaggle's servers **even when the laptop is off**, up to 12 h per run, about 30 GPU
-  hours per week. The competition data can be attached directly (no copy). Accelerator:
-  **GPU T4 x2** (use one GPU). Do NOT choose P100 (recent PyTorch builds do not support it).
-- **Colab** (alternative): the browser must stay open; the free runtime stops when the laptop
-  sleeps. Use Drive for the run folder and `--resume auto` (mid-epoch checkpoints, §7).
+### 9.3 Where things run (owner decision 2026-12-20)
+- **Laptop (Windows, CPU only):** Cursor writes code; the owner runs lint, unit tests and small
+  data checks; later the website. No training and no GPU work on the laptop. CPU torch is enough.
+- **Google Colab (GPU, T4 or better): ALL heavy work.** E1b calibration, prior evaluation,
+  all trainings, all evaluations, analysis, ONNX export, real-terrain demos.
+- **Flow:** laptop → `raynet_bundle.zip` (code only) → Google Drive → Colab runs
+  `python -m raynet.pipeline` → `raynet_results.zip` on Drive → laptop downloads it → website.
+- The Colab notebook may be run by the owner by hand, or by Claude through the Colab
+  connection (colab-mcp). So every step must be one short command, safe to repeat, and print
+  clear progress lines.
+- Colab limits: the free runtime stops when the browser tab is closed or the laptop sleeps,
+  and after at most ~12 h. Therefore every stage is resumable and the work folder is on Drive.
+  Total GPU time ≈ 16 h + E0 → plan for 2-3 Colab sessions.
 
-### 9.4 `scripts/kaggle_train.ipynb` (cells; all logic in the package)
-1. **Settings cell** (the only cell the owner edits):
-   `REPO = "https://github.com/<owner>/<repo>.git"`, `BRANCH = "main"`,
-   `RUNS = ["E4_58_s0"]` (list of config files + run names to train in this session),
-   `MAX_HOURS = 11.0` (stop starting new runs after this).
-2. Show GPU (`nvidia-smi`), Python and torch versions.
-3. `git clone --depth 1 -b BRANCH REPO /kaggle/working/raynet`; `pip install -e .` (no torch
-   reinstall; Kaggle has torch).
-4. Data root: `find_data_root("/kaggle/input")` (search for `metadata.json`).
-5. Check data quickly: `python -m raynet.check_data --root <data> --max-samples 200`.
-6. Smoke test: `train --limit-batches 3 --dev-max-batches 3 --epochs 1 --out /kaggle/temp`.
-7. For each run in `RUNS`: train (`--out /kaggle/working/runs --num-workers 2`), then evaluate
-   dev and val (`--out /kaggle/working/runs/<run>/eval`). Skip a run if its `DONE` file and
-   `eval/val_summary.json` exist. Stop if `MAX_HOURS` is reached.
-8. Write `/kaggle/working/runs/<run>/` and zip small files to `/kaggle/working/results_<run>.zip`
-   (everything except `.pt`). `last.pt` stays in the output too (≈ 30 MB) for ONNX export.
-- **Resume across sessions on Kaggle:** add the previous notebook version's output as an input
-  ("Add Input → Notebook Output"); the notebook copies `runs/<run>/last.pt` from
-  `/kaggle/input/...` to `/kaggle/working/runs/<run>/` before training, then `--resume auto`.
-  Write this as a function `restore_previous_runs(input_dir, runs_dir)` in a small module
-  `raynet/notebook_utils.py` (tested).
-- E0 cell (separate notebook version): clone the official repo at `fa3ef9b`, run
-  `run_official` stage 1 and stage 2, then `evaluate --official`.
+### 9.4 Drive layout
+```
+MyDrive/raynet/data/LunarRM.zip          the dataset (already there; read only)
+MyDrive/raynet-crc/raynet_bundle.zip     the code (uploaded by the owner)
+MyDrive/raynet-crc/work/                 everything the pipeline writes (resumable)
+    status.txt                           one line per stage start/end/skip (UTC time)
+    splits/dev_terrains.txt
+    results/...                          same layout as the repo `results/`
+    runs/<run>/...                       config.yaml, metrics.csv, last.pt, best_dev.pt, summary.json, DONE
+    official/...                         E0 checkpoints
+    models/                              raynet_58.onnx, raynet_415.onnx, prior_58.onnx, prior_415.onnx, model_card.json
+MyDrive/raynet-crc/raynet_results.zip    final package for the laptop (made by the last stage)
+```
 
-### 9.5 `scripts/colab_train.ipynb` and `scripts/queue.sh`
-- Colab: mount Drive, clone repo, copy `MyDrive/raynet/data/LunarRM.zip` to `/content`,
-  unzip to `/content/data`, find the data root. Run folders go to a NEW Drive folder
-  `MyDrive/raynet-crc/runs/` (never mix with older files on Drive).
-- `queue.sh RUNS...`: for each run: skip if `<runs>/<run>/eval/val_summary.json` exists; else
-  train with `--resume auto` and evaluate dev + val. Log lines with UTC time to
-  `<runs>/queue_status.txt` (on Drive, readable when Colab is gone). `set -euo pipefail`.
-  The notebook starts it with `nohup bash scripts/queue.sh ... > /content/queue.log 2>&1 &`
-  and has a "progress" cell (tail of the log, `metrics.csv`, `nvidia-smi`).
-- If the runtime stops: open the notebook, choose T4, run the cells again. Finished runs are
-  skipped; the current run resumes from the last checkpoint (at most ~300 steps lost).
+### 9.5 `scripts/make_bundle.py` (laptop)
+`.venv\Scripts\python.exe scripts/make_bundle.py` → `dist/raynet_bundle.zip` with: `src/`,
+`configs/`, `scripts/`, `notebooks/`, `tests/`, `splits/` (if present), `results/e1b_coeffs.json`
+(if present), `pyproject.toml`, `requirements.txt`, `BUILD_PLAN.md`, `README.md`. Never `data/`,
+`.venv/`, `runs/`, `web/node_modules/`, `.git/`, `*.pt`, `*.npy`. Writes `BUNDLE_INFO.json`
+inside the zip (git commit, date, file list). Prints the zip size (expected < 5 MB).
+
+### 9.6 `src/raynet/pipeline.py` — the whole Colab job as resumable stages
+CLI:
+```
+python -m raynet.pipeline --work /content/drive/MyDrive/raynet-crc/work
+    (--data <data root> | --data-zip <LunarRM.zip on Drive>)
+    [--stages all | name,name,...] [--runs E4_58_s0,E3_58_s0,...] [--max-hours 11] [--list]
+```
+- Each stage is a small function `stage_<name>(ctx) -> None` with a `done(ctx) -> bool` check
+  that looks at its output files. Finished stages are skipped (`SKIP <name>` in `status.txt`).
+  A stage that fails writes `FAIL <name>: <error>` and stops the pipeline.
+- `--max-hours`: do not START a new training after this many hours (Colab session limit);
+  print "stopped for time; run the same command again in a new session".
+- `--list` prints every stage with done / not done (used as the "progress" view).
+- Stages, in order:
+
+| # | Stage | Does | Output (done check) |
+|---|---|---|---|
+| 1 | `env` | print GPU, torch, CUDA, commit from `BUNDLE_INFO.json` | always runs |
+| 2 | `check_data` | `check_data --max-samples 500` | `results/check_data.txt` with PASS |
+| 3 | `dev_split` | make `splits/dev_terrains.txt` if missing (copy into the code folder too) | the file |
+| 4 | `calibrate` | E1b fit on dev, both bands | `results/e1b_coeffs.json` |
+| 5 | `eval_priors` | E1, E1b × 2 bands × dev+val | 8 summary files in `results/eval/` |
+| 6 | `smoke` | `train --limit-batches 3 --epochs 1` for E4 to a temp folder | `results/smoke_ok.txt` |
+| 7 | `train:<run>` | one per run in §9.1 order, `--resume auto` | `runs/<run>/DONE` |
+| 8 | `eval:<run>` | dev + val evaluation of `last.pt` | `results/eval/<run>/val_summary.json` |
+| 9 | `e0` | clone official repo (fa3ef9b), stage 1 + stage 2 with resume, evaluate | `results/eval/E0_58_s0/val_summary.json` |
+| 10 | `analysis` | results_table, hypotheses (3 pairs), figures, timing, decision_eval val | `results/tables/results.md` etc. |
+| 11 | `export` | ONNX for E4_58, E4_415, prior 58/415 + parity + model card | `models/model_card.json` |
+| 12 | `terrain` | fetch LOLA Site01 + Site04, terrain_gap, plan_demo, relay_demo (with E4) | `results/terrain_gap.md`, demo JSONs |
+| 13 | `web_assets` | `make_web_assets.py` (tiles, regions, golden copy, parity fixtures) | `web_assets/index.json` |
+| 14 | `package` | zip `results/`, `models/`, `web_assets/`, `runs/*/{metrics.csv,summary.json,config.yaml}` and `runs/*/last.pt` → `raynet_results.zip` | the zip |
+
+- Train/eval stages interleave: `train:E4_58_s0`, `eval:E4_58_s0`, `train:E3_58_s0`, ... so a
+  finished model is evaluated at once.
+- Data: if no `metadata.json` under `/content/data`, copy `MyDrive/raynet/data/LunarRM.zip` to
+  `/content`, unzip to `/content/data`, `find_data_root`. (Local disk is much faster than Drive
+  for memory maps.) Helper `prepare_data(drive_zip, local_dir) -> Path`.
+- Stages that are not built yet (later phases) are listed as `not available` and skipped, so
+  the pipeline is usable from Phase D on.
+- Test (`tests/test_pipeline.py`, CPU, synthetic tiny dataset): order of stages, skip when
+  done, `--max-hours 0` starts no training, a failing stage writes FAIL and stops.
+
+### 9.7 `notebooks/colab_pipeline.ipynb` (thin; all logic in the package)
+1. **Settings:** `BUNDLE = "/content/drive/MyDrive/raynet-crc/raynet_bundle.zip"`,
+   `WORK = "/content/drive/MyDrive/raynet-crc/work"`, `DATA_ZIP = "/content/drive/MyDrive/raynet/data/LunarRM.zip"`,
+   `RUNS = "E4_58_s0,E3_58_s0,E5a_58_s0,E4_415_s0"`, `MAX_HOURS = 11`.
+2. Mount Drive. Show GPU (stop with a clear message if there is no GPU).
+3. Unzip the bundle to `/content/raynet` (overwrite), `pip install -q -e /content/raynet`
+   (do not reinstall torch; Colab has a CUDA torch).
+4. **Start:** run the pipeline in the background:
+   `nohup python -m raynet.pipeline --work $WORK --data-zip $DATA_ZIP --runs $RUNS --max-hours $MAX_HOURS > /content/pipeline.log 2>&1 &`
+   Before starting, check that no pipeline is running (`ps aux | grep '[r]aynet.pipeline'`).
+5. **Progress** (run any time): `python -m raynet.pipeline --work $WORK --list`, last 20 lines
+   of `/content/pipeline.log`, last rows of the current `metrics.csv`, `nvidia-smi`.
+6. **After a disconnect:** run cells 1-4 again. Done stages are skipped; the current training
+   resumes from its last checkpoint (at most ~300 steps lost).
+7. **Download:** when `package` is done, download `MyDrive/raynet-crc/raynet_results.zip`.
 
 ---
 
@@ -1219,7 +1267,8 @@ bootstrap CI. Say clearly that seed variance is not included.
 | `test_planner.py` | golden link budget and greedy cases; a fake "disk" predictor (PL = 50 + 2·d, covered radius 35 px) gives expected site choices |
 | `test_links.py` | golden relay paths; fake "wall" predictor: flat → 0 relays, wall with a gap → 1 relay in the gap, closed wall → no chain; route outage detection |
 | `test_decision_eval.py` | regret/recall on synthetic terrains; exact random recall |
-| `test_notebook_utils.py` | `restore_previous_runs` copies only the expected files |
+| `test_pipeline.py` | stage order, skip when done, `--max-hours 0` starts no training, a failing stage writes FAIL and stops |
+| `test_make_bundle.py` | the zip has the code and never `data/`, `.venv/`, `*.pt`, `*.npy` |
 | `test_data_real.py` | (needs data) `check_data` passes on 50 samples; one real item; E1b prior on 2 real maps has finite values |
 
 ---
@@ -1296,7 +1345,7 @@ web/
 - Generated terrains (optional): LunarTerrainGenerator (MIT,
   `pip install git+https://github.com/anderspearson206/LunarTerrainGenerator.git`,
   `gen = LTGen(size=256); gen.generate_crater_dict(max_radius=1000); hm = gen.gen_highland()`).
-  Needs a C compiler for `noise` → run on Colab/Kaggle, not Windows. If skipped, use 16 val
+  Needs a C compiler for `noise` → run on Colab, not Windows. If skipped, use 16 val
   terrains only.
 - Works on a 360 px wide phone (canvas scales). Colour-blind safe colour map.
 - `.github/workflows/pages.yml`: on push to main → `npm ci && npm run build` in `web/` →
@@ -1313,113 +1362,71 @@ web/
 
 ## 14. Run book (the owner runs these, in order)
 
-Laptop = Windows PowerShell in the repo folder. ✅ = what you should see.
+Laptop = Windows PowerShell in `C:\Users\raheem\Desktop\workspaces\raynet-crc`. PowerShell
+blocks scripts on this laptop, so `activate` does not work: always call the venv Python
+directly (`.venv\Scripts\python.exe`). ✅ = what you should see.
 
-### Step 0 — set up the laptop (in `C:\Users\raheem\Desktop\workspaces\raynet-crc`)
+### Step 0 — laptop setup (once; CPU torch is enough, no CUDA needed)
 ```powershell
 py -3.11 -m venv .venv
-.venv\Scripts\activate
-pip install torch --index-url https://download.pytorch.org/whl/cu121
-pip install -e ".[dev,export]"
+.venv\Scripts\python.exe -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+.venv\Scripts\python.exe -m pip install -e ".[dev,export]"
 ```
-✅ `python -c "import raynet, torch; print(torch.__version__, torch.cuda.is_available())"` works.
+✅ `.venv\Scripts\python.exe -c "import raynet, torch; print(torch.__version__)"` prints a version.
 
-### Step 1 — tests and lint (no data needed)
+### Step 1 — after every phase: lint and tests (laptop)
 ```powershell
-ruff check src tests scripts
-pytest -q
+.venv\Scripts\python.exe -m ruff check src tests scripts
+.venv\Scripts\python.exe -m pytest -q
 ```
-✅ ruff "All checks passed!"; pytest all passed (data tests skipped if no data).
-Push to GitHub → ✅ the CI badge is green.
+✅ "All checks passed!" and all tests pass. Then commit and push.
 
-### Step 2 — data check (laptop has `data/LunarRM/`)
+### Step 2 — small data checks (laptop, optional, CPU, a few minutes)
 ```powershell
-python -m raynet.check_data --root data/LunarRM --max-samples 2000 --fig results/figures/data_samples.png
+.venv\Scripts\python.exe -m raynet.check_data --root data/LunarRM --max-samples 200
+.venv\Scripts\python.exe scripts/make_dev_split.py --data-root data/LunarRM
 ```
-✅ last line `RESULT: PASS`; valid shares close to §3.2.
+✅ `RESULT: PASS`; dev split 20 + 286 terrains, 1306 maps per band. Commit `splits/dev_terrains.txt`.
+(If skipped, the Colab pipeline makes the split itself with the same seed.)
 
-### Step 3 — dev split
+### Step 3 — CPU smoke test of the code path (laptop, after Phase C)
 ```powershell
-python scripts/make_dev_split.py --data-root data/LunarRM
+.venv\Scripts\python.exe -m raynet.pipeline --work work_smoke --data data/LunarRM --stages env,check_data,dev_split --list
+.venv\Scripts\python.exe -m raynet.train --config configs/e4_raynet_58.yaml --data-root data/LunarRM --out work_smoke/runs --epochs 1 --limit-batches 2 --dev-max-batches 2 --num-workers 0
 ```
-✅ `splits/dev_terrains.txt`: 20 multi + 286 single terrains, 1,306 maps per band. Commit it.
+✅ the run folder has `metrics.csv` and `last.pt`. Delete `work_smoke` after.
 
-### Step 4 — E1b calibration (laptop GPU or CPU; minutes)
+### Step 4 — make the bundle and upload it (laptop, when Phases A-G are done)
 ```powershell
-python -m raynet.calibrate --data-root data/LunarRM
+.venv\Scripts\python.exe scripts/make_bundle.py
 ```
-✅ `results/e1b_coeffs.json` with 5 coefficients per band and `fit_rmse_db`. Commit it
-(training needs it).
+✅ `dist/raynet_bundle.zip` (< 5 MB). Upload it to Google Drive as
+`MyDrive/raynet-crc/raynet_bundle.zip`. Also upload `notebooks/colab_pipeline.ipynb` (or open it
+from the zip) in Colab.
 
-### Step 5 — evaluate the priors (no training)
+### Step 5 — Colab (by hand, or ask Claude to run it through the Colab connection)
+1. Open `colab_pipeline.ipynb` in Colab. Runtime → Change runtime type → **T4 GPU**.
+2. Run cells 1-4 (settings, Drive, bundle, start). Allow the Drive pop-up.
+3. Run cell 5 (progress) whenever you want. ✅ `status.txt` shows stages ending with `DONE`.
+4. Keep the tab open and the laptop awake. If Colab stops, run cells 1-4 again (it resumes).
+5. Expected total: about 16 GPU hours + E0 (2-3 sessions).
+Sanity: in each training the dev RMSE falls over the epochs and ends clearly below E1b's dev RMSE.
+
+### Step 6 — download the results (laptop)
+Download `MyDrive/raynet-crc/raynet_results.zip` and unzip it in the repo folder:
+`results/` (commit these small files), `web/public/models/` (ONNX + model card),
+`web/public/` assets, `runs/<run>/last.pt` (not committed).
+✅ `results/tables/results.md` has numbers; README results block is filled.
+
+### Step 7 — website (laptop)
 ```powershell
-python -m raynet.evaluate --data-root data/LunarRM --model e1 --band 58 --split val
-python -m raynet.evaluate --data-root data/LunarRM --model e1b --band 58 --split val
-python -m raynet.evaluate --data-root data/LunarRM --model e1 --band 415 --split val
-python -m raynet.evaluate --data-root data/LunarRM --model e1b --band 415 --split val
-```
-✅ four folders in `results/eval/` with `val_summary.json`. E1b must be clearly better than E1.
-
-### Step 6 — CPU smoke test of training (2-5 minutes)
-```powershell
-python -m raynet.train --config configs/e4_raynet_58.yaml --data-root data/LunarRM --out runs_smoke --epochs 1 --limit-batches 3 --dev-max-batches 3 --num-workers 0
-```
-✅ `runs_smoke/E4_58_s0/` has `metrics.csv`, `last.pt`, `summary.json`. Delete `runs_smoke` after.
-
-### Step 7 — first real training (Kaggle, laptop can be off)
-1. Kaggle → New Notebook → File → Import → `scripts/kaggle_train.ipynb`.
-2. Add Input → Competitions → the lunar pathloss challenge. Settings: Accelerator
-   **GPU T4 x2**, Internet **on**.
-3. Settings cell: `REPO`, `RUNS = ["E4_58_s0"]`.
-4. Run the first 6 cells interactively (until the smoke test). ✅ smoke test OK.
-5. Save Version → **Save & Run All (Commit)**. Close the laptop if you want.
-6. After ≈ 4 h: open the version → Output. ✅ `runs/E4_58_s0/metrics.csv` (16 rows),
-   `eval/val_summary.json`.
-7. Download `results_E4_58_s0.zip` and `last.pt`; unzip results into `results/runs/` and
-   `results/eval/`; put `last.pt` in `runs/E4_58_s0/` (not committed).
-Sanity: dev RMSE should fall over the epochs and end clearly below the E1b dev RMSE.
-
-### Step 8 — the other runs
-Same as step 7 with `RUNS = ["E3_58_s0", "E5a_58_s0"]` (≈ 5 h), then `["E4_415_s0"]`, then
-the E0 notebook version. Weekly Kaggle quota ≈ 30 GPU h: the whole plan fits in one week.
-
-### Step 9 — analysis (laptop)
-```powershell
-python -m raynet.results_table
-python -m raynet.hypotheses --base E3_58_s0 --new E4_58_s0 --split val
-python -m raynet.hypotheses --base E5a_58_s0 --new E4_58_s0 --split val
-python -m raynet.hypotheses --base E0_58_s0 --new E4_58_s0 --split val
-python -m raynet.figures
-python -m raynet.timing --run runs/E4_58_s0
-python -m raynet.decision_eval --data-root data/LunarRM --split val --run runs/E3_58_s0 runs/E4_58_s0
-```
-✅ files in `results/`; README table filled.
-
-### Step 10 — real terrain and demos
-```powershell
-python scripts/fetch_terrain.py --sites Site01 Site04
-python -m raynet.terrain_gap --data-root data/LunarRM --dem data/terrain/Site01_final_adj_5mpp_surf.tif data/terrain/Site04_final_adj_5mpp_surf.tif
-python scripts/plan_demo.py --dem data/terrain/Site01_final_adj_5mpp_surf.tif --row 1400 --col 1400 --size-m 2048 --far 2048 --n-tx 3 --run runs/E4_58_s0 --out results/plan_site01
-python scripts/relay_demo.py --dem data/terrain/Site04_final_adj_5mpp_surf.tif --row 1300 --col 0 --size-m 2048 --run runs/E4_58_s0 --out results/relay_site04
-```
-(Downloads ≈ 41 MB per site.)
-
-### Step 11 — export and website
-```powershell
-python -m raynet.export_onnx --run runs/E4_58_s0 --out web/public/models/raynet_58.onnx
-python -m raynet.export_onnx --run runs/E4_415_s0 --out web/public/models/raynet_415.onnx
-python -m raynet.export_onnx --prior --band 58 --out web/public/models/prior_58.onnx
-python -m raynet.export_onnx --prior --band 415 --out web/public/models/prior_415.onnx
-python scripts/make_web_assets.py --data-root data/LunarRM --regions data/terrain
 cd web
 npm install
 npm run test
 npm run dev
 ```
-✅ parity check passes in export; site opens at `http://localhost:5173/<repo>/`; click draws a
-map. Then push → Pages workflow deploys.
-
----
+✅ site at `http://localhost:5173/<repo>/`; a click draws a map. Push → the Pages workflow
+deploys it.
 
 ## 15. Build order for Cursor (phases)
 
@@ -1427,20 +1434,21 @@ Each phase ends with: files list, commands for the owner (from §14), and a shor
 `PROGRESS.md` entry. Do not start the next phase before the current phase's tests pass
 (the owner tells you).
 
-| Phase | Build | Acceptance (owner runs) |
+| Phase | Build | Acceptance (owner runs, laptop) |
 |---|---|---|
-| A | repo skeleton, pyproject, .gitignore, CI, config, run_info, index, splits, check_data, data + tests | Step 1, 2, 3 |
-| B | physics, prior, calibrate, metrics, evaluate (priors only) + tests | Step 1, 4, 5 |
-| C | unet, raynet, wrapper, train (with mid-epoch resume), configs + tests | Step 1, 6 |
-| D | notebook_utils, kaggle_train.ipynb, colab_train.ipynb, queue.sh, run_official, models/official | Step 7 (first run) |
-| E | results_table, hypotheses, figures, timing + tests | Step 9 (after runs) |
-| F | engine, export_onnx + ONNX tests | Step 11 (export part) |
-| G | terrain, terrain_gap, fetch_terrain, planner, links, decision_eval, demos, golden cases + tests | Step 10 |
-| H | website W1-W4 + Vitest + Playwright + pages workflow | Step 11 (web part) |
+| A | repo skeleton, pyproject, .gitignore, CI, config, run_info, index, splits, check_data, data + tests | Step 1, 2 |
+| B | physics, prior, calibrate, metrics, evaluate (priors) + tests | Step 1 |
+| C | unet, raynet, wrapper, train (mid-epoch resume, sampler draws k), configs + tests | Step 1, 3 |
+| D | pipeline.py (stages 1-9), make_bundle.py, colab_pipeline.ipynb, run_official, models/official + tests | Step 1, 3 |
+| E | results_table, hypotheses, figures, timing + tests; pipeline stage `analysis` | Step 1 |
+| F | engine, export_onnx + ONNX tests; pipeline stage `export` | Step 1 |
+| G | terrain, terrain_gap, fetch_terrain, planner, links, decision_eval, demos, golden cases, make_web_assets + tests; pipeline stages `terrain`, `web_assets`, `package` | Step 1, then Step 4 + 5 (the Colab job) |
+| H | website W1-W4 + Vitest + Playwright + pages workflow (uses the downloaded results) | Step 6, 7 |
 | I | README (install, quick start, results block, licences, citation), report figure list | review |
 
-Phase D can be built right after C, so the long trainings start early. Phases E-H are written
-while the trainings run.
+All Python work (A-G) is finished and tested on the laptop BEFORE the Colab job. Then ONE
+bundle goes to Colab and the pipeline runs everything. Phase H starts after the results zip is
+downloaded (W1 with the prior can start earlier, using a prior ONNX exported on the laptop).
 
 ---
 
@@ -1453,10 +1461,11 @@ while the trainings run.
 - Windows: DataLoader workers re-import the dataset; do not keep open memory maps in the pickled
   state; `num_workers=0` locally.
 - The dynamo ONNX exporter writes an external `.onnx.data` by default; re-save as one file.
-- Kaggle: P100 is not supported by recent PyTorch builds; choose T4. `/kaggle/working` is the
-  only saved output folder (max 20 GB).
 - Colab free: the runtime stops when the browser/laptop sleeps; that is why runs save every
-  300 steps and resume.
+  300 steps and resume, and why the pipeline skips finished stages.
+- Windows PowerShell on this laptop blocks scripts: use `.venv\Scripts\python.exe` directly.
+- Do not reinstall torch on Colab (`pip install -e .` must not pull a CPU torch: keep
+  `torch>=2.2` as the only torch requirement).
 - In shell scripts, `pgrep -f <name>` also matches the shell that runs it; check running
   processes with `ps aux | grep '[b]ash scripts/queue'`.
 - Official baseline: never use its `_best.pt` (chosen on val); use `_last.pt`.
