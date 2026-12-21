@@ -5,9 +5,17 @@ from pathlib import Path
 
 import pytest
 import torch
-from tests.test_data import _write_split
 
-from raynet.train import DihedralSampler, lr_factor, masked_mse, run
+from raynet.train import (
+    DihedralSampler,
+    _append_skipped,
+    _count_skipped,
+    lr_factor,
+    masked_mse,
+    run,
+    train_step,
+)
+from tests.test_data import _write_split
 
 
 def test_lr_factor_warms_up_then_falls():
@@ -137,3 +145,43 @@ def test_finished_run_prints_and_returns(tmp_path, capsys):
     code = run(config, tmp_path / "missing", tmp_path / "out", resume="auto")
     assert code == 0
     assert f"already finished: {run_dir}" in capsys.readouterr().out
+
+
+def _tiny_setup():
+    """One linear layer with AdamW, a constant schedule, and a disabled scaler."""
+    torch.manual_seed(0)
+    model = torch.nn.Linear(3, 1)
+    opt = torch.optim.AdamW(model.parameters(), lr=0.1)
+    sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda step: 1.0)
+    scaler = torch.amp.GradScaler("cpu", enabled=False)
+    return model, opt, sched, scaler
+
+
+def test_train_step_skips_nan_loss_and_keeps_weights():
+    """A NaN loss changes no weight, but the LR schedule still steps."""
+    model, opt, sched, scaler = _tiny_setup()
+    before = [p.detach().clone() for p in model.parameters()]
+    loss = model(torch.ones(2, 3)).sum() * float("nan")
+    assert train_step(model, opt, sched, scaler, loss, 1.0) is False
+    assert sched.last_epoch == 1
+    for old, new in zip(before, model.parameters(), strict=True):
+        assert torch.equal(old, new)
+        assert torch.isfinite(new).all()
+
+
+def test_train_step_updates_on_finite_loss():
+    """A normal loss moves the weights."""
+    model, opt, sched, scaler = _tiny_setup()
+    before = model.weight.detach().clone()
+    loss = model(torch.ones(2, 3)).sum()
+    assert train_step(model, opt, sched, scaler, loss, 1.0) is True
+    assert not torch.equal(before, model.weight)
+
+
+def test_skipped_file_counts_all_epochs(tmp_path):
+    """The per-epoch skip file sums to the total, and is 0 when missing."""
+    path = tmp_path / "skipped_batches.csv"
+    assert _count_skipped(path) == 0
+    _append_skipped(path, 1, 0)
+    _append_skipped(path, 2, 3)
+    assert _count_skipped(path) == 3

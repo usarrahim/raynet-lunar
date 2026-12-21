@@ -24,6 +24,7 @@ from raynet.models.wrapper import PathlossNet, Ranges
 from raynet.run_info import default_device, device_name, git_commit, set_seed
 
 METRIC_FIELDS = ("epoch", "train_loss", "dev_rmse_db", "lr", "time_s", "samples_per_s")
+SKIPPED_FILE = "skipped_batches.csv"
 
 
 def lr_factor(step: int, warmup_steps: int, total_steps: int, lr: float, lr_min: float) -> float:
@@ -38,6 +39,49 @@ def lr_factor(step: int, warmup_steps: int, total_steps: int, lr: float, lr_min:
 def masked_mse(pred: torch.Tensor, target: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
     """Mean squared error over valid pixels only."""
     return (((pred - target) ** 2) * mask).sum() / mask.sum().clamp(min=1.0)
+
+
+def train_step(
+    model: nn.Module,
+    opt: torch.optim.Optimizer,
+    sched: torch.optim.lr_scheduler.LRScheduler,
+    scaler: torch.amp.GradScaler,
+    loss: torch.Tensor,
+    grad_clip: float,
+) -> bool:
+    """One optimizer update. A batch with a non-finite loss is skipped: returns False.
+
+    Without this guard, repeated NaN losses halve the AMP scale until it is 0,
+    and then the weights become NaN (this broke the first E5a run).
+    The LR schedule still steps, so the schedule does not shift.
+    """
+    if not bool(torch.isfinite(loss.detach())):
+        sched.step()
+        return False
+    scaler.scale(loss).backward()
+    scaler.unscale_(opt)
+    nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+    scaler.step(opt)
+    scaler.update()
+    sched.step()
+    return True
+
+
+def _append_skipped(path: Path, epoch: int, skipped: int) -> None:
+    """Append how many batches of this epoch had a non-finite loss."""
+    new = not path.is_file()
+    with path.open("a", encoding="utf-8") as handle:
+        if new:
+            handle.write("epoch,skipped\n")
+        handle.write(f"{epoch},{skipped}\n")
+
+
+def _count_skipped(path: Path) -> int:
+    """Total skipped batches over all epochs (0 when the file is missing)."""
+    if not path.is_file():
+        return 0
+    rows = path.read_text(encoding="utf-8").splitlines()[1:]
+    return sum(int(row.split(",")[1]) for row in rows if row.strip())
 
 
 def _pairs(n: int, seed: int, epoch: int, augment: bool) -> list[tuple[int, int]]:
@@ -285,6 +329,7 @@ def _finish_summary(
         "gpu": device_name(device),
         "peak_gpu_mem_gb": peak_gb,
         "commit": git_commit(),
+        "skipped_nonfinite_batches": _count_skipped(run_dir / SKIPPED_FILE),
     }
     _write_summary(run_dir / "summary.json", summary)
     (run_dir / "DONE").write_text("ok\n", encoding="utf-8")
@@ -477,6 +522,7 @@ def run(
         )
         model.train()
         losses: list[float] = []
+        skipped = 0
         seen = 0
         used_lr = float(opt.param_groups[0]["lr"])
         started = time.perf_counter()
@@ -492,13 +538,10 @@ def run(
             with torch.autocast(device_type=device_type, dtype=torch.float16, enabled=use_amp):
                 pred = model.forward_norm(height, tx)
                 loss = masked_mse(pred, model.norm_pl(pl), mask)
-            scaler.scale(loss).backward()
-            scaler.unscale_(opt)
-            nn.utils.clip_grad_norm_(model.parameters(), float(cfg["train"]["grad_clip"]))
-            scaler.step(opt)
-            scaler.update()
-            sched.step()
-            losses.append(float(loss.detach()))
+            if train_step(model, opt, sched, scaler, loss, float(cfg["train"]["grad_clip"])):
+                losses.append(float(loss.detach()))
+            else:
+                skipped += 1
             seen += int(height.shape[0])
             done = step_in_epoch + 1
             updates += 1
@@ -533,10 +576,11 @@ def run(
                 "samples_per_s": f"{rate:.4f}",
             },
         )
+        _append_skipped(run_dir / SKIPPED_FILE, epoch + 1, skipped)
         rmse_text = "n/a" if rmse is None else f"{rmse:.3f} dB"
         print(
             f"epoch {epoch + 1}: train_loss {mean_loss:.6f}  dev RMSE {rmse_text}"
-            f"  ({elapsed:.0f} s, {rate:.0f} maps/s)"
+            f"  ({elapsed:.0f} s, {rate:.0f} maps/s, skipped {skipped})"
         )
         if rmse is not None and rmse < best_rmse:
             best_rmse = rmse
