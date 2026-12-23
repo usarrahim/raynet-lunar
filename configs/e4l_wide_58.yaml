@@ -1,0 +1,9 @@
+# RayNet-L, candidate A: U-Net twice as wide. The ray branch is the same as in E4.
+base: base.yaml
+id: E4L
+band: "58"
+model:
+  kind: e4
+  width: 48
+train:
+  epochs: 24

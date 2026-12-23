@@ -1,0 +1,12 @@
+# RayNet-L, candidate B: wide U-Net and a stronger ray branch (48 channels, 3 scans).
+base: base.yaml
+id: E4L
+band: "58"
+model:
+  kind: e4
+  width: 48
+  polar:
+    channels: 48
+    scans: 3
+train:
+  epochs: 24

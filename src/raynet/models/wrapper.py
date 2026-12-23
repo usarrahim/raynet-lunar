@@ -165,16 +165,29 @@ class PathlossNet(nn.Module):
 
     def forward_norm(self, height: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
         """Unit-range pathloss. Residual kinds add the normalized E1b prior."""
+        return self._forward(height, tx)[0]
+
+    def _forward(self, height: torch.Tensor, tx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """Unit-range pathloss and the LoS channel, from one physics pass."""
         device_type = height.device.type
         with torch.autocast(device_type=device_type, enabled=False):
             x, prior = self.inputs(height, tx)
+        index = CHANNELS.index("los")
+        los = x[:, index : index + 1]
         if self.polar is not None:
             freq = self.freq_hz.to(device=height.device).expand(height.shape[0])
             x = torch.cat([x, self.polar(height, tx, freq)], dim=1)
         out = self.net(x).float()
         if self.kind in RESIDUAL_KINDS:
-            return self.norm_pl(prior).float() + out
-        return out
+            return self.norm_pl(prior).float() + out, los
+        return out, los
+
+    def forward_with_los(
+        self, height: torch.Tensor, tx: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Pathloss in dB and LoS (0 or 1), each (B, 1, H, W)."""
+        out, los = self._forward(height, tx)
+        return self.denorm_pl(out), los
 
     def forward(self, height: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
         """Pathloss in dB, shape (B, 1, H, W)."""

@@ -75,13 +75,7 @@ class NetWithLos(nn.Module):
 
     def forward(self, height: torch.Tensor, tx: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         """Pathloss dB and LoS, each (B, 1, S, S)."""
-        pl = self.net(height, tx)
-        freq = self.net.freq_hz.to(device=height.device, dtype=torch.float32)
-        freq = freq.expand(height.shape[0])
-        device_type = height.device.type
-        with torch.autocast(device_type=device_type, enabled=False):
-            feats = self.net.physics(height.float(), tx.float(), freq)
-        return pl, feats[:, 1:2]
+        return self.net.forward_with_los(height, tx)
 
 
 class PriorNet(nn.Module):

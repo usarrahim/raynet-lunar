@@ -340,3 +340,32 @@ The owner approved this rule:
   pixels), and
 - at most 1 % of the pixels differ by more than 0.01 dB (not changed).
 - RMS and max differences are written to `parity.json`, and we report them.
+
+## 2026-12-23 — RayNet-L (written before the runs)
+
+First results on val, 5.8 GHz: E3 5.298, E4 5.153, E5a 5.264 dB. H1, H2 and H3 failed, H2b passed.
+These verdicts stay in the report.
+
+Why a larger model: E4 underfits. At epoch 16 the training loss 0.00070479 is about 4.91 dB, and
+dev is 4.95 dB. So more capacity and more epochs can help, and overfitting is not the limit.
+
+Plan (approved by the owner):
+
+1. ONNX: the exported file ran the physics twice (once for the net, once for the LoS output).
+   Remove the second pass. Same weights and same parity rule. Measure H3 again. The first times
+   stay in `timing_double_physics.json`, the first report in `hypotheses_first.md`.
+2. Pilots, 4 epochs each, compared on dev only: `wide` (U-Net width 48) and `wide_rays` (width 48,
+   ray branch with 48 channels and 3 scans). `wide_rays` is chosen only if it is at least 0.03 dB
+   better, because it is slower. A candidate that does not fit on the GPU is out.
+3. Final runs, 24 epochs, seed 0: E4L (the chosen config) and E3L (same width, no ray branch).
+   No early stopping. We evaluate `last.pt`, and val once per model.
+
+New hypotheses:
+
+- H4: E4L is at least 0.3 dB better than E4 on val, per-map Wilcoxon p < 0.05. E4L has more
+  parameters and more epochs than E4, so H4 is about the size of the model, not about the rays.
+- H5: E4L is better than E3L on val with p < 0.05. This is the fair test of the ray branch at the
+  larger size. The difference in dB and its confidence interval are reported in any case.
+
+Checked and dropped: the angle between the surface and the ray as an extra input. In a small test
+on 60 dev maps it changed the LoS error of a per-pixel fit only from 5.87 to 5.74 dB.

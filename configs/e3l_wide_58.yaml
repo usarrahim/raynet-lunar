@@ -1,0 +1,9 @@
+# E3-L: the wide U-Net without the ray branch. Fair partner of RayNet-L.
+base: base.yaml
+id: E3L
+band: "58"
+model:
+  kind: e3
+  width: 48
+train:
+  epochs: 24

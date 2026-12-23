@@ -72,21 +72,20 @@ class PolarBranch(nn.Module):
         n_r: int = 256,
         channels: int = 32,
         use_scan: bool = True,
+        scans: int = 2,
     ) -> None:
-        """Polar grid T rays by R radii. `use_scan` is False for the E5a ablation."""
+        """Polar grid T rays by R radii. `use_scan` is False for the E5a ablation.
+
+        `scans` is the number of learned horizons. Dilation doubles after each one.
+        """
         super().__init__()
         self.physics = PhysicsFeatures(n_theta=n_theta, n_r=n_r)
         c = channels
         self.stem = nn.Conv2d(len(POLAR_CHANNELS), c, (1, 7), padding=(0, 3))
-        self.blocks = nn.ModuleList(
-            [
-                RayBlock(c, 1),
-                RayScan(c, use_scan=use_scan),
-                RayBlock(c, 2),
-                RayScan(c, use_scan=use_scan),
-                RayBlock(c, 4),
-            ]
-        )
+        blocks: list[nn.Module] = [RayBlock(c, 1)]
+        for index in range(scans):
+            blocks += [RayScan(c, use_scan=use_scan), RayBlock(c, 2 ** (index + 1))]
+        self.blocks = nn.ModuleList(blocks)
         self.out_channels = c
 
     def set_export_mode(self, on: bool) -> None:

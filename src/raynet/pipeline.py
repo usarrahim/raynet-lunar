@@ -872,6 +872,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work", required=True)
     parser.add_argument("--data", default=None)
     parser.add_argument("--data-zip", default=None)
+    parser.add_argument("--plan", choices=("main", "large"), default="main")
     parser.add_argument("--stages", default="all")
     parser.add_argument("--runs", default=",".join(DEFAULT_RUNS))
     parser.add_argument("--max-hours", type=float, default=11.0)
@@ -883,7 +884,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     runs = [part.strip() for part in args.runs.split(",") if part.strip()]
     try:
-        stages = _select(planned_stages(runs), args.stages)
+        if args.plan == "large":
+            from raynet.pipeline_large import large_stages
+
+            planned = large_stages()
+        else:
+            planned = planned_stages(runs)
+        stages = _select(planned, args.stages)
     except ValueError as exc:
         print(exc)
         return 2

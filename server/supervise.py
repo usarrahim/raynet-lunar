@@ -18,7 +18,7 @@ COLAB = os.environ.get("RAYNET_COLAB", str(HERE / ".venv/bin/colab"))
 UNIT = float(os.environ.get("RAYNET_MINUTE", "60"))  # seconds in one "minute"; tests use 0
 NAME = "raynet"
 VERDICTS = {
-    "ALL_DONE": "results are in Drive: raynet-crc/raynet_results.zip",
+    "ALL_DONE": "results are in Drive: raynet-crc/raynet_results_large.zip",
     "AGAIN": "time limit reached: run giris.sh for a new machine",
     "FAILED": "a stage failed: read the log",
     "NO_DRIVE": "Drive is not mounted: run giris.sh again",
