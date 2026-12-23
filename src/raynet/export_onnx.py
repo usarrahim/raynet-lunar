@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -69,13 +70,17 @@ def export_module(
 def parity(
     module: torch.nn.Module,
     onnx_path: Path,
-    samples: list[tuple[torch.Tensor, torch.Tensor]],
-) -> dict[str, float]:
-    """ONNX against PyTorch in dB: worst per-map RMS, share of pixels above LIMIT_DB, and max.
+    samples: list[tuple[torch.Tensor, ...]],
+) -> dict[str, float | None]:
+    """Check that the ONNX file is as good as the PyTorch net. Raises when it is not.
 
-    Raises when the RMS is above LIMIT_DB or the share is above MAX_SHARE. The max is only
-    reported: when two hills on a ray have the same angle, a 1e-7 rounding difference picks
-    the other hill as the edge, and nu jumps there. Both answers are equally valid.
+    A sample is (height, tx) or (height, tx, true pathloss, mask).
+    With truth: |RMSE of ONNX - RMSE of PyTorch| on valid pixels must be <= LIMIT_DB.
+    Without truth (random test maps): the RMS difference of every map must be <= LIMIT_DB.
+    Always: at most MAX_SHARE of the pixels differ by more than LIMIT_DB.
+    The RMS and the max difference are always reported. They can be large at single pixels:
+    when two hills on a ray have almost the same angle, rounding picks the other hill as the
+    edge, and nu jumps there.
     """
     import onnxruntime as ort
 
@@ -84,17 +89,37 @@ def parity(
     module.eval()
     session = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
     rms, share, worst = 0.0, 0.0, 0.0
+    sse_torch, sse_onnx, n_valid = 0.0, 0.0, 0.0
     with torch.no_grad():
-        for height, tx in samples:
-            ref, _los = module(height, tx)
+        for height, tx, *truth in samples:
+            ref = module(height, tx)[0].double().numpy()
             pred = session.run(None, {"height": height.numpy(), "tx": tx.numpy()})[0]
-            diff = abs(pred - ref.numpy())
-            rms = max(rms, float((diff.astype("float64") ** 2).mean() ** 0.5))
+            diff = abs(pred.astype("float64") - ref)
+            rms = max(rms, float((diff**2).mean() ** 0.5))
             share += float((diff > LIMIT_DB).mean()) / len(samples)
             worst = max(worst, float(diff.max()))
-    report = {"max_map_rms_db": rms, "share_above_limit": share, "max_abs_db": worst}
-    # `not <=` also catches NaN.
-    if not (rms <= LIMIT_DB and share <= MAX_SHARE):
+            if not math.isfinite(float(diff.sum())):
+                raise RuntimeError("ONNX parity failed: a prediction is not finite")
+            if truth:
+                target, mask = (item.double().numpy() for item in truth)
+                sse_torch += float((((ref - target) ** 2) * mask).sum())
+                sse_onnx += float((((pred - target) ** 2) * mask).sum())
+                n_valid += float(mask.sum())
+    report: dict[str, float | None] = {
+        "rmse_torch_db": None,
+        "rmse_onnx_db": None,
+        "rmse_gap_db": None,
+        "max_map_rms_db": rms,
+        "share_above_limit": share,
+        "max_abs_db": worst,
+    }
+    error = rms
+    if n_valid > 0:
+        rmse_torch = (sse_torch / n_valid) ** 0.5
+        rmse_onnx = (sse_onnx / n_valid) ** 0.5
+        error = abs(rmse_onnx - rmse_torch)
+        report.update(rmse_torch_db=rmse_torch, rmse_onnx_db=rmse_onnx, rmse_gap_db=error)
+    if error > LIMIT_DB or share > MAX_SHARE:
         raise RuntimeError(f"ONNX parity failed: {report}, limits {LIMIT_DB} dB, {MAX_SHARE}")
     return report
 
@@ -103,7 +128,7 @@ def random_samples(
     n: int = 3,
     size: int = 256,
     seed: int = 0,
-) -> list[tuple[torch.Tensor, torch.Tensor]]:
+) -> list[tuple[torch.Tensor, ...]]:
     """n random windows. The test uses these so it does not need the dataset."""
     gen = torch.Generator().manual_seed(seed)
     samples = []
@@ -121,8 +146,8 @@ def dev_samples(
     band: str,
     dev_file: Path,
     n: int = 20,
-) -> list[tuple[torch.Tensor, torch.Tensor]]:
-    """The first n dev maps, as export tensors (metres, not shifted)."""
+) -> list[tuple[torch.Tensor, ...]]:
+    """The first n dev maps: height (metres, not shifted), tx, true pathloss, and mask."""
     from raynet.evaluate import load_split
     from raynet.index import find_data_root
 
@@ -132,7 +157,9 @@ def dev_samples(
         item = data[index]
         height = torch.from_numpy(item["height"]).unsqueeze(0)
         tx = torch.from_numpy(item["tx"]).view(1, 2)
-        samples.append((height, tx))
+        truth = torch.from_numpy(item["pl"]).unsqueeze(0)
+        mask = torch.from_numpy(item["mask"]).unsqueeze(0)
+        samples.append((height, tx, truth, mask))
     if len(samples) < 1:
         raise RuntimeError("dev split has no maps for the parity check")
     return samples
@@ -181,7 +208,7 @@ def _try_fp16(path: Path) -> str:
     return str(dest)
 
 
-def _write_card(folder: Path, entry: dict, result: dict[str, float]) -> None:
+def _write_card(folder: Path, entry: dict, result: dict[str, float | None]) -> None:
     """Add this model to model_card.json and record the parity error."""
     card_path = folder / "model_card.json"
     if card_path.is_file():
@@ -204,12 +231,12 @@ def _write_card(folder: Path, entry: dict, result: dict[str, float]) -> None:
 
 
 def passed_parity(path: Path) -> bool:
-    """True when the file exists and parity.json lists it. A failed export leaves no entry."""
+    """True when the file exists and parity.json has its result under the current rule."""
     report = path.parent / "parity.json"
     if not path.is_file() or not report.is_file():
         return False
     models = json.loads(report.read_text(encoding="utf-8")).get("models", [])
-    return any(item.get("file") == path.name for item in models)
+    return any(item.get("file") == path.name and "rmse_gap_db" in item for item in models)
 
 
 def _count(module: torch.nn.Module) -> int:
@@ -222,11 +249,11 @@ def export_loaded(
     out: Path,
     name: str,
     band: str,
-    samples: list[tuple[torch.Tensor, torch.Tensor]],
+    samples: list[tuple[torch.Tensor, ...]],
     rmse: float | None,
-) -> dict[str, float]:
+) -> dict[str, float | None]:
     """Export, check parity, and update the card next to the file."""
-    example_h, example_tx = samples[0]
+    example_h, example_tx = samples[0][:2]
     export_module(module, out, example_h, example_tx)
     result = parity(module, out, samples)
     entry = _card_entry(name, band, Path(out), _count(module), rmse)
@@ -240,8 +267,8 @@ def export_run(
     data_root: Path | str | None = None,
     dev_file: Path | str | None = None,
     results_dir: Path | str | None = None,
-    samples: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
-) -> dict[str, float]:
+    samples: list[tuple[torch.Tensor, ...]] | None = None,
+) -> dict[str, float | None]:
     """Export last.pt. Dev samples are used for parity when the data root is given."""
     run_dir = Path(run_dir)
     payload = _load(run_dir / "last.pt")
@@ -264,9 +291,9 @@ def export_prior(
     data_root: Path | str | None = None,
     dev_file: Path | str | None = None,
     results_dir: Path | str | None = None,
-    samples: list[tuple[torch.Tensor, torch.Tensor]] | None = None,
+    samples: list[tuple[torch.Tensor, ...]] | None = None,
     size: int = 256,
-) -> dict[str, float]:
+) -> dict[str, float | None]:
     """Export the E1b prior for one band."""
     payload = json.loads(Path(coeffs_path).read_text(encoding="utf-8"))
     module = PriorNet(band, payload[band]["coeffs"], size)

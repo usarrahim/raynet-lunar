@@ -23,6 +23,23 @@ def _one_file(path: Path) -> None:
         assert init.data_location == onnx.TensorProto.DEFAULT
 
 
+def _check_rule_with_truth(prior, path, samples):
+    """With truth, the rule compares two RMSE values on valid pixels only."""
+    full = []
+    for height, tx in samples:
+        with torch.no_grad():
+            truth = prior(height, tx)[0] + 2.0
+        mask = torch.ones_like(truth)
+        mask[..., :100] = 0.0
+        truth[..., :100] = 999.0  # not valid, so it must not count
+        full.append((height, tx, truth, mask))
+    result = parity(prior, path, full)
+    assert result["rmse_torch_db"] == pytest.approx(2.0, abs=1e-3)
+    assert result["rmse_gap_db"] <= 0.01
+    with pytest.raises(RuntimeError, match="parity"):
+        parity(PriorNet("58", [0.1, 1.0, 1.0, 0.0, 0.0], 256), path, full)
+
+
 def test_small_e4_and_prior_match_pytorch(tmp_path):
     """A randomly initialised width-8 E4 and E1b stay within 0.01 dB of PyTorch."""
     pytest.importorskip("onnx")
@@ -50,6 +67,7 @@ def test_small_e4_and_prior_match_pytorch(tmp_path):
     # A model with other coefficients must fail: here every pixel is 0.1 dB off.
     with pytest.raises(RuntimeError, match="parity"):
         parity(PriorNet("58", [0.1, 1.0, 1.0, 0.0, 0.0], 256), prior_path, samples)
+    _check_rule_with_truth(prior, prior_path, samples)
     _one_file(prior_path)
     assert prior_path.stat().st_size <= 1 * 1024 * 1024
     card = json.loads((tmp_path / "model_card.json").read_text(encoding="utf-8"))
@@ -65,3 +83,8 @@ def test_file_without_parity_entry_is_not_accepted(tmp_path):
     assert not passed_parity(path)
     (tmp_path / "parity.json").write_text(json.dumps({"models": [{"file": "prior_58.onnx"}]}))
     assert not passed_parity(path)
+    old = {"file": "raynet_58.onnx", "max_map_rms_db": 0.001}
+    (tmp_path / "parity.json").write_text(json.dumps({"models": [old]}))
+    assert not passed_parity(path)  # checked under an older rule
+    (tmp_path / "parity.json").write_text(json.dumps({"models": [{**old, "rmse_gap_db": 0.0}]}))
+    assert passed_parity(path)

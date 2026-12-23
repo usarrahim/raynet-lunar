@@ -327,3 +327,16 @@ Likely reason: two hills on one ray have almost the same angle, and float roundi
 other hill as the edge. Then nu jumps at that point. Measured on the physics part only, 40 dev
 maps: 37 pixels in 1 map were above 0.01 dB, max 0.146 dB. The trained nets are checked by the
 export stage itself.
+
+### Second change, same day
+
+With the rule above, raynet_58 passed and raynet_415 failed: worst map RMS 0.0114 dB, share of
+pixels above 0.01 dB 0.043 %, max 1.09 dB. Test without ONNX: moving the terrain by up to
+0.01 mm in PyTorch changes the physics output of one map by 0.011 dB RMS (20 dev maps, 415 MHz).
+So the RMS limit was as small as the rounding sensitivity of the method itself.
+The owner approved this rule:
+
+- |RMSE of ONNX - RMSE of PyTorch| against the ray-traced maps <= 0.01 dB (20 dev maps, valid
+  pixels), and
+- at most 1 % of the pixels differ by more than 0.01 dB (not changed).
+- RMS and max differences are written to `parity.json`, and we report them.
