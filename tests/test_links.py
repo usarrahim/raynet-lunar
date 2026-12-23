@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 
 from raynet.engine import Prediction
-from raynet.links import best_path, link_margins, plan_relays, route_profile
+from raynet.links import best_path, link_margins, pl_at_points, plan_relays, route_profile
 from raynet.planner import LinkBudget
 from raynet.terrain import Region
 
@@ -89,3 +89,30 @@ def test_wall_needs_the_gap_and_a_route_through_it_has_an_outage():
         step=1.0,
     )
     assert route.outages()
+
+
+def test_link_losses_are_predicted_a_few_sites_at_a_time():
+    """Chunks give the same matrix as single sites, and never exceed max_batch."""
+    seen = []
+
+    class Distance:
+        """Pathloss is the distance to the site plus the height of the pixel."""
+
+        size = 16
+        max_batch = 3
+
+        def predict(self, height, tx):
+            seen.append(len(tx))
+            rows, cols = np.mgrid[0:16, 0:16]
+            maps = [np.hypot(rows - t[0], cols - t[1]) + h for h, t in zip(height, tx, strict=True)]
+            pl = np.asarray(maps, dtype=np.float32)
+            return Prediction(pl, pl < 0)
+
+    rng = np.random.default_rng(0)
+    region = Region("test", rng.random((40, 40)).astype(np.float32), 0.0, 0.0)
+    sites = rng.integers(0, 40, size=(8, 2)).astype(np.float32)
+    together = pl_at_points(Distance(), region, sites, sites)
+    assert seen == [3, 3, 2]
+    single = np.vstack([pl_at_points(Distance(), region, [site], sites) for site in sites])
+    np.testing.assert_array_equal(together, single)
+    assert np.isfinite(together).any() and np.isnan(together).any()

@@ -63,29 +63,27 @@ def pl_at_points(predictor, region: Region, sites, points) -> np.ndarray:
     out = np.full((len(sites), len(points)), np.nan, dtype=np.float32)
     if len(sites) == 0 or len(points) == 0:
         return out
-    windows = []
-    locals_ = []
-    origins = []
-    for site in sites:
-        window, local, origin = model_window(region, site, predictor.size)
-        windows.append(window)
-        locals_.append(local)
-        origins.append(origin)
-    pred = predictor.predict(np.stack(windows), np.stack(locals_))
-    for index, origin in enumerate(origins):
-        row, col = origin
-        local = points - np.array([row, col], dtype=np.float32)
-        inside = (
-            (local[:, 0] >= 0)
-            & (local[:, 0] <= predictor.size - 1)
-            & (local[:, 1] >= 0)
-            & (local[:, 1] <= predictor.size - 1)
+    # A few sites at a time: 1000 sites on a 2048 window need more than 30 GB at once.
+    chunk = max(1, int(getattr(predictor, "max_batch", 8)))
+    for start in range(0, len(sites), chunk):
+        part = [model_window(region, site, predictor.size) for site in sites[start : start + chunk]]
+        pred = predictor.predict(
+            np.stack([window for window, _local, _origin in part]),
+            np.stack([local for _window, local, _origin in part]),
         )
-        if not np.any(inside):
-            continue
-        rr = np.clip(np.rint(local[inside, 0]).astype(int), 0, predictor.size - 1)
-        cc = np.clip(np.rint(local[inside, 1]).astype(int), 0, predictor.size - 1)
-        out[index, inside] = pred.pl_db[index, rr, cc]
+        for index, (_window, _local, (row, col)) in enumerate(part):
+            local = points - np.array([row, col], dtype=np.float32)
+            inside = (
+                (local[:, 0] >= 0)
+                & (local[:, 0] <= predictor.size - 1)
+                & (local[:, 1] >= 0)
+                & (local[:, 1] <= predictor.size - 1)
+            )
+            if not np.any(inside):
+                continue
+            rr = np.clip(np.rint(local[inside, 0]).astype(int), 0, predictor.size - 1)
+            cc = np.clip(np.rint(local[inside, 1]).astype(int), 0, predictor.size - 1)
+            out[start + index, inside] = pred.pl_db[index, rr, cc]
     return out
 
 

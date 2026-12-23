@@ -108,16 +108,13 @@ def site_coverage(
         origins.append(origin)
     if not windows:
         return []
-    parts = []
+    # Keep only the covered/not covered maps. Pathloss maps of all sites do not fit in memory.
+    out = []
     for start in range(0, len(windows), batch):
         stop = start + batch
-        batch_h = np.stack(windows[start:stop])
-        batch_tx = np.stack(locals_[start:stop])
-        parts.append(predictor.predict(batch_h, batch_tx))
-    pl = np.concatenate([part.pl_db for part in parts], axis=0)
-    out = []
-    for index, site in enumerate(sites):
-        out.append(SiteCoverage(site, origins[index], budget.covered(pl[index])))
+        pred = predictor.predict(np.stack(windows[start:stop]), np.stack(locals_[start:stop]))
+        for index, pl in enumerate(pred.pl_db, start=start):
+            out.append(SiteCoverage(sites[index], origins[index], budget.covered(pl)))
     return out
 
 
