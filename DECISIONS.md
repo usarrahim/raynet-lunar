@@ -312,3 +312,18 @@ is every dev terrain that has at least 51 transmitters.
 `raynet_results.zip` contains results, models, web assets, and
 `runs/*/{metrics.csv,summary.json,config.yaml}`. Checkpoints stay in the work
 folder and are not zipped.
+
+## 2026-12-23 — ONNX parity rule
+
+The export of the trained nets stopped: the largest pixel difference was 0.40 dB, above 0.01 dB.
+The owner approved a new rule (it replaces "max <= 0.01 dB"):
+
+- RMS difference of every checked map <= 0.01 dB, and
+- at most 1 % of all checked pixels differ by more than 0.01 dB.
+- The largest difference is written to `parity.json`, but it is not a limit.
+- The check uses 20 dev maps (before: 3).
+
+Likely reason: two hills on one ray have almost the same angle, and float rounding picks the
+other hill as the edge. Then nu jumps at that point. Measured on the physics part only, 40 dev
+maps: 37 pixels in 1 map were above 0.01 dB, max 0.146 dB. The trained nets are checked by the
+export stage itself.

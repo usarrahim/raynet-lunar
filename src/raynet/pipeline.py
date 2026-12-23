@@ -532,23 +532,24 @@ class ExportStage(Stage):
         super().__init__("export")
 
     def done(self, ctx: Context) -> bool:
-        """True when both RayNet files and the model card exist."""
+        """True when both RayNet files passed the parity check and the times are measured."""
+        from raynet.export_onnx import passed_parity
+
         models = ctx.work / "models"
-        needed = ("raynet_58.onnx", "raynet_415.onnx", "model_card.json")
-        if not all((models / name).is_file() for name in needed):
+        if not all(passed_parity(models / f"raynet_{band}.onnx") for band in BANDS):
             return False
         return _onnx_timed(ctx)
 
     def run(self, ctx: Context) -> None:
         """Export last.pt. A missing checkpoint fails the stage instead of writing a fake file."""
-        from raynet.export_onnx import export_prior, export_run
+        from raynet.export_onnx import export_prior, export_run, passed_parity
 
         models = ctx.work / "models"
         models.mkdir(parents=True, exist_ok=True)
         jobs = (("E4_58_s0", "raynet_58.onnx"), ("E4_415_s0", "raynet_415.onnx"))
         for run_name, filename in jobs:
             run_dir = ctx.work / "runs" / run_name
-            if (models / filename).is_file():
+            if passed_parity(models / filename):
                 continue
             if not (run_dir / "last.pt").is_file():
                 raise RuntimeError(f"missing {run_dir / 'last.pt'}")
@@ -561,7 +562,7 @@ class ExportStage(Stage):
             )
         if ctx.coeffs.is_file():
             for band in BANDS:
-                if (models / f"prior_{band}.onnx").is_file():
+                if passed_parity(models / f"prior_{band}.onnx"):
                     continue
                 export_prior(
                     band,

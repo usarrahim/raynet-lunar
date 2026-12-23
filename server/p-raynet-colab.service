@@ -1,0 +1,28 @@
+[Unit]
+Description=Proje raynet-colab (Colab training supervisor)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=p-raynet-colab
+Group=p-raynet-colab
+WorkingDirectory=/srv/raynet-colab/app
+Environment=PYTHONUNBUFFERED=1
+Environment=HOME=/srv/raynet-colab/veri
+Environment=PYTHON_KEYRING_BACKEND=keyrings.alt.file.PlaintextKeyring
+ExecStart=/srv/raynet-colab/app/.venv/bin/python supervise.py
+Restart=on-failure
+RestartSec=60
+MemoryMax=200M
+MemorySwapMax=100M
+CPUQuota=50%
+TasksMax=100
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/raynet-colab/veri
+
+[Install]
+WantedBy=multi-user.target

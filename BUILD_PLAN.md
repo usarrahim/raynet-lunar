@@ -1125,7 +1125,8 @@ and `--prior --band 58|415 --out web/public/models/prior_<band>.onnx`.
 - `torch.onnx.export(module, (h, tx), tmp, dynamo=True, opset_version=18, input_names=...,
   output_names=...)`; then
   `onnx.save_model(onnx.load(tmp, load_external_data=True), out, save_as_external_data=False)`.
-- Parity: run onnxruntime on 3 dev samples; max |ONNX − PyTorch| ≤ 0.01 dB, else fail.
+- Parity: run onnxruntime on 20 dev samples; per-map RMS ≤ 0.01 dB and at most 1 % of pixels
+  above 0.01 dB, else fail. The max is reported (see `DECISIONS.md`, 2026-12-23).
 - Write `web/public/models/model_card.json`: run name, band, params, val RMSE (read from
   `results/eval/<run>/val_summary.json`; `null` if missing), commit, file size, date.
 - If a file is > 25 MB, also try fp16 weights (`onnxconverter_common`, optional dep) and report.

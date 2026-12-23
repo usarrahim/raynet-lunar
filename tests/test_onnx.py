@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from raynet.engine import NetWithLos, PriorNet
-from raynet.export_onnx import export_loaded, random_samples
+from raynet.export_onnx import export_loaded, parity, passed_parity, random_samples
 from raynet.models.wrapper import PathlossNet, Ranges
 
 
@@ -37,17 +37,31 @@ def test_small_e4_and_prior_match_pytorch(tmp_path):
     )
     samples = random_samples(3, seed=0)
     e4_path = tmp_path / "raynet_58.onnx"
-    error = export_loaded(NetWithLos(net), e4_path, "E4_58_s0", "58", samples, None)
-    assert error <= 0.01
+    result = export_loaded(NetWithLos(net), e4_path, "E4_58_s0", "58", samples, None)
+    assert result["max_map_rms_db"] <= 0.01
+    assert result["share_above_limit"] <= 0.01
+    assert passed_parity(e4_path)
     _one_file(e4_path)
     assert e4_path.stat().st_size <= 12 * 1024 * 1024
     prior = PriorNet("58", [0.0, 1.0, 1.0, 0.0, 0.0], 256)
     prior_path = tmp_path / "prior_58.onnx"
-    error = export_loaded(prior, prior_path, "E1b_58", "58", samples, None)
-    assert error <= 0.01
+    result = export_loaded(prior, prior_path, "E1b_58", "58", samples, None)
+    assert result["max_map_rms_db"] <= 0.01
+    # A model with other coefficients must fail: here every pixel is 0.1 dB off.
+    with pytest.raises(RuntimeError, match="parity"):
+        parity(PriorNet("58", [0.1, 1.0, 1.0, 0.0, 0.0], 256), prior_path, samples)
     _one_file(prior_path)
     assert prior_path.stat().st_size <= 1 * 1024 * 1024
     card = json.loads((tmp_path / "model_card.json").read_text(encoding="utf-8"))
     names = {item["file"] for item in card["models"]}
     assert names == {"raynet_58.onnx", "prior_58.onnx"}
     assert card["models"][0]["val_rmse_db"] is None
+
+
+def test_file_without_parity_entry_is_not_accepted(tmp_path):
+    """An .onnx file left by a failed check must be exported again."""
+    path = tmp_path / "raynet_58.onnx"
+    path.write_bytes(b"x")
+    assert not passed_parity(path)
+    (tmp_path / "parity.json").write_text(json.dumps({"models": [{"file": "prior_58.onnx"}]}))
+    assert not passed_parity(path)
