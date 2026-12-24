@@ -104,13 +104,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--max-batches", type=int, default=None)
+    parser.add_argument("--tx-height", action="store_true", help="True TX height and position.")
     args = parser.parse_args(argv)
     root = find_data_root(args.data_root)
     meta_path = root / "metadata.json"
     bands_hz = json.loads(meta_path.read_text(encoding="utf-8")).get("bands_hz", BAND_HZ)
-    payload: dict = {"fit_split": "dev", "commit": git_commit()}
+    payload: dict = {"fit_split": "dev", "tx_height": args.tx_height, "commit": git_commit()}
     for band in BANDS:
-        data = make_datasets(root, band, args.dev_file, augment=False)["dev"]
+        parts = make_datasets(root, band, args.dev_file, augment=False, tx_height=args.tx_height)
+        data = parts["dev"]
         loader = DataLoader(data, batch_size=args.batch_size, shuffle=False, num_workers=0)
         freq = float(bands_hz[band])
         payload[band] = fit_loader(loader, freq, args.device, args.max_batches)

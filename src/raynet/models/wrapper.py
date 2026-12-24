@@ -13,7 +13,7 @@ from torch import nn
 from raynet.models.prior import e1b_design
 from raynet.models.raynet import PolarBranch
 from raynet.models.unet import SmallUNet
-from raynet.physics import BAND_HZ, PhysicsFeatures
+from raynet.physics import BAND_HZ, GEOMETRY, PhysicsFeatures
 
 CHANNELS = ("height", "tx_onehot", "log_distance", "fspl", "los", "shadow", "nu", "j", "prior")
 LOG10_RMAX = math.log10(363.0)
@@ -53,8 +53,12 @@ class PathlossNet(nn.Module):
         e1b_coeffs: list[float] | torch.Tensor,
         width: int = 24,
         polar: dict | None = None,
+        geometry: bool = False,
     ) -> None:
-        """Build the physics grid, the optional polar branch, and the U-Net."""
+        """Build the physics grid, the optional polar branch, and the U-Net.
+
+        `geometry` adds the 4 maps of PhysicsFeatures.geometry to the U-Net input.
+        """
         super().__init__()
         if kind not in KINDS:
             raise ValueError(f"kind must be one of {KINDS}, got {kind!r}")
@@ -64,6 +68,7 @@ class PathlossNet(nn.Module):
         self.band = band
         self.ranges = ranges
         self.width = width
+        self.geometry = geometry
         polar_cfg = dict(POLAR_DEFAULT)
         if polar:
             polar_cfg.update(polar)
@@ -75,6 +80,8 @@ class PathlossNet(nn.Module):
         else:
             self.polar = None
             extra = 0
+        if geometry:
+            extra += len(GEOMETRY)
         self.net = SmallUNet(9 + extra, width, zero_head=(kind in RESIDUAL_KINDS))
         self.register_buffer("freq_hz", torch.tensor([BAND_HZ[band]], dtype=torch.float32))
         coeffs = torch.as_tensor(e1b_coeffs, dtype=torch.float32).reshape(1, 5, 1, 1)
@@ -106,6 +113,8 @@ class PathlossNet(nn.Module):
         }
         if self.polar_cfg is not None:
             payload["polar"] = dict(self.polar_cfg)
+        if self.geometry:
+            payload["geometry"] = True
         return payload
 
     @classmethod
@@ -120,6 +129,7 @@ class PathlossNet(nn.Module):
             cfg["e1b_coeffs"],
             width=cfg.get("width", 24),
             polar=cfg.get("polar"),
+            geometry=cfg.get("geometry", False),
         )
 
     def set_export_mode(self, on: bool) -> None:
@@ -133,7 +143,7 @@ class PathlossNet(nn.Module):
         height = height.float()
         tx = tx.float()
         freq = self.freq_hz.to(device=height.device, dtype=torch.float32).expand(height.shape[0])
-        feats = self.physics(height, tx, freq)
+        feats = self.physics(height, tx, freq, geometry=self.geometry)
         fspl = feats[:, 0:1]
         los = feats[:, 1:2]
         shadow = feats[:, 2:3]
@@ -161,6 +171,8 @@ class PathlossNet(nn.Module):
             ],
             dim=1,
         )
+        if self.geometry:
+            x = torch.cat([x, feats[:, 6:]], dim=1)
         return x, prior
 
     def forward_norm(self, height: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
@@ -199,6 +211,6 @@ def _tx_one_hot(height: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
     _, _, size, _ = height.shape
     rows = torch.arange(size, device=height.device, dtype=height.dtype).view(1, 1, size, 1)
     cols = torch.arange(size, device=height.device, dtype=height.dtype).view(1, 1, 1, size)
-    row_hit = (rows - tx[:, 0].view(-1, 1, 1, 1)).abs() < 0.5
-    col_hit = (cols - tx[:, 1].view(-1, 1, 1, 1)).abs() < 0.5
+    row_hit = rows == torch.round(tx[:, 0]).view(-1, 1, 1, 1)
+    col_hit = cols == torch.round(tx[:, 1]).view(-1, 1, 1, 1)
     return (row_hit & col_hit).to(dtype=height.dtype)

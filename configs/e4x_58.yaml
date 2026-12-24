@@ -1,0 +1,15 @@
+# RayNet-X: true TX, the large ray branch and U-Net of RayNet-L, and 4 geometry maps.
+base: base.yaml
+id: E4X
+band: "58"
+model:
+  kind: e4
+  width: 48
+  geometry: true
+  polar:
+    channels: 48
+    scans: 3
+train:
+  epochs: 24
+data:
+  tx_height: true

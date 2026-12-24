@@ -21,6 +21,7 @@ TX_H_M, RX_H_M = 3.0, 1.0
 NEG = -1.0e4
 BAND_HZ = {"415": 415.0e6, "58": 5.775e9}
 FEATURES = ("fspl_db", "los", "shadow_rad", "nu", "j_db", "prior_db")
+GEOMETRY = ("clearance", "rel_height", "grazing", "log_grazing")
 
 
 def fspl_db(d_m: torch.Tensor, f_hz: torch.Tensor) -> torch.Tensor:
@@ -129,8 +130,14 @@ class PhysicsFeatures(nn.Module):
         return radius, torch.cos(theta), torch.sin(theta), rows, cols
 
     def tx_height(self, height: torch.Tensor, tx: torch.Tensor) -> torch.Tensor:
-        """TX antenna height z_tx = H(tx) + 3 m, shape (B, 1, 1)."""
+        """TX antenna height z_tx in the heightmap frame, shape (B, 1, 1).
+
+        `tx` is (B, 2) or (B, 3). A third column is the true z_tx in metres. Without it the
+        antenna is the nominal 3 m above the terrain, as in the first round of runs.
+        """
         b, s = height.shape[0], self.size
+        if tx.shape[1] == 3:
+            return tx[:, 2].view(b, 1, 1)
         g = torch.stack([tx[:, 1] / (s - 1) * 2 - 1, tx[:, 0] / (s - 1) * 2 - 1], dim=-1)
         z = F.grid_sample(height, g.view(b, 1, 1, 2), mode="bilinear", align_corners=True)
         return z.view(b, 1, 1) + TX_H_M
@@ -231,15 +238,47 @@ class PhysicsFeatures(nn.Module):
         height: torch.Tensor,
         tx: torch.Tensor,
         freq_hz: torch.Tensor,
+        geometry: bool = False,
     ) -> torch.Tensor:
-        """The 6 Cartesian feature maps listed in FEATURES (float32)."""
+        """The 6 Cartesian feature maps in FEATURES, plus the 4 in GEOMETRY when asked."""
         p = self.polar(height, tx, freq_hz)
         cart = self.to_cartesian(torch.stack([p["los"], p["shadow"], p["nu"]], dim=1), tx)
         los = (cart[:, 0:1] >= 0.5).float()
         nu = cart[:, 2:3]
         j = knife_edge_db(nu)
         fspl = fspl_db(self.distance_3d(height, tx, p["z_tx"]), freq_hz.view(-1, 1, 1, 1))
-        return torch.cat([fspl, los, cart[:, 1:2], nu, j, fspl + j], dim=1)
+        feats = torch.cat([fspl, los, cart[:, 1:2], nu, j, fspl + j], dim=1)
+        if not geometry:
+            return feats
+        return torch.cat([feats, self.geometry(height, tx, p)], dim=1)
+
+    def geometry(
+        self,
+        height: torch.Tensor,
+        tx: torch.Tensor,
+        p: dict[str, torch.Tensor],
+    ) -> torch.Tensor:
+        """Four scaled maps (GEOMETRY): how each RX point sits relative to the TX.
+
+        clearance: angle of the RX above the horizon (negative in shadow), degrees / 10.
+        rel_height: RX height minus TX height, metres / 20.
+        grazing: sine of the angle between the ground and the TX ray, and its log10.
+        """
+        b, s = height.shape[0], self.size
+        margin = torch.clamp(p["beta"] - p["horizon"], -1.5, 1.5) * (180.0 / math.pi)
+        margin = torch.clamp(self.to_cartesian(margin.unsqueeze(1), tx) / 10.0, -1.0, 1.0)
+        _radius, _cos, _sin, rows, cols = self._grids(tx.device)
+        dy = (rows.view(1, s, s) - tx[:, 0].view(b, 1, 1)).unsqueeze(1)
+        dx = (cols.view(1, s, s) - tx[:, 1].view(b, 1, 1)).unsqueeze(1)
+        dz = height + RX_H_M - p["z_tx"].view(b, 1, 1, 1)
+        pad = F.pad(height, (1, 1, 1, 1), mode="replicate")
+        slope_y = (pad[:, :, 2:, 1:-1] - pad[:, :, :-2, 1:-1]) / 2.0
+        slope_x = (pad[:, :, 1:-1, 2:] - pad[:, :, 1:-1, :-2]) / 2.0
+        length = torch.sqrt(dx * dx + dy * dy + dz * dz + 1e-6)
+        normal = torch.sqrt(1.0 + slope_x * slope_x + slope_y * slope_y)
+        sine = (dx * slope_x + dy * slope_y - dz) / (length * normal)
+        log_sine = torch.log10(torch.clamp(sine, 1e-3, 1.0)) / 3.0
+        return torch.cat([margin, torch.clamp(dz / 20.0, -3.0, 3.0), sine, log_sine], dim=1)
 
 
 def los_bruteforce(

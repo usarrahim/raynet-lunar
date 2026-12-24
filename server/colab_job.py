@@ -17,7 +17,7 @@ PIP = "numpy scipy pyyaml matplotlib tifffile onnx onnxruntime onnxscript"
 PIPELINE = (
     f"python -m raynet.pipeline --work {WORK} --data-zip {DRIVE}/raynet/data/LunarRM.zip"
     f" --terrain {DRIVE}/raynet/data/terrain"
-    f" --results-zip {DRIVE}/raynet-crc/raynet_results_large.zip --max-hours 11 --plan large"
+    f" --results-zip {DRIVE}/raynet-crc/raynet_results_true.zip --max-hours 11 --plan true"
 )
 
 

@@ -1,0 +1,8 @@
+# E3 again with the true TX height and position. Nothing else changes.
+base: base.yaml
+id: E3T
+band: "415"
+model:
+  kind: e3
+data:
+  tx_height: true

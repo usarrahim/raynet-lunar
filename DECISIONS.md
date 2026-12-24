@@ -369,3 +369,41 @@ New hypotheses:
 
 Checked and dropped: the angle between the surface and the ray as an extra input. In a small test
 on 60 dev maps it changed the LoS error of a per-pixel fit only from 5.87 to 5.74 dB.
+
+## 2026-12-24 — RayNet-L results
+
+Val, 5.8 GHz: E4L 5.094, E3L 5.257 dB. H4 failed (0.059 dB better than E4, target 0.3).
+H5 passed (0.163 dB better than E3L, 95% interval 0.10 to 0.21). ONNX CPU time without the second
+physics pass: 0.676 s, so H3 still fails on its speed part.
+
+## 2026-12-24 — True TX (written before the runs)
+
+The organizers corrected the dataset description in December 2026: the TX is not 3 m above the
+terrain. The height varies per sample (1.18 to 3.69 m, mean 2.46 m) and is now given in
+`<split>_tx_heights.csv`. All runs before this date used 3 m.
+
+The two height columns also show that the index pixel is not the exact TX position. The exact
+position is (row * 255/256 + 1, col * 255/256): there, terrain + tx_agl_m equals tx_z_m (RMS 4 mm,
+largest difference 4 cm, 2500 train maps). At the index pixel the difference is up to 1 m.
+
+Check on 44 dev maps at 5.8 GHz, E1b form refitted each time: 7.17 dB with 3 m at the index pixel,
+6.98 dB with 3 m at the exact position, 4.60 dB with the true height at the exact position.
+
+Plan:
+
+1. E1b is fitted again on dev with the true TX (`e1b_true_coeffs.json`).
+2. E4T and E3T, both bands: the configs of E4 and E3, only the TX changes.
+3. E4X, both bands: the size and budget of RayNet-L (24 epochs) plus 4 geometry maps (clearance,
+   relative height, grazing angle and its log). In a per-pixel fit on the same dev maps these
+   lowered the error from 4.52 to 4.30 dB.
+4. Seed 0, no early stopping, `last.pt`, val once per model. First-round results stay in the
+   report, marked "3 m".
+
+New hypotheses, 5.8 GHz val, per-map Wilcoxon p < 0.05:
+
+- H6: E4T is at least 0.5 dB better than E4 (wrong TX height was the main limit).
+- H7: E4T is better than E3T (the ray branch still helps when the physics is right).
+- H8: E4X is better than E4T.
+
+The LoS and border regions of the new runs use the true TX, so region numbers are not directly
+comparable with the first round. The RMSE over all valid pixels is comparable.

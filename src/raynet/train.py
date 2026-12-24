@@ -229,6 +229,7 @@ def _build_model(cfg: dict, root: Path, device: str) -> PathlossNet:
         coeffs,
         width=int(cfg["model"].get("width", 24)),
         polar=cfg["model"].get("polar"),
+        geometry=bool(cfg["model"].get("geometry", False)),
     )
     return model.to(device)
 
@@ -430,6 +431,7 @@ def run(
         str(cfg["band"]),
         cfg["data"]["dev_file"],
         augment=bool(cfg["train"]["augment"]),
+        tx_height=bool(cfg["data"].get("tx_height", False)),
     )
     batch = int(cfg["train"]["batch_size"])
     full_steps = len(parts["train"]) // batch

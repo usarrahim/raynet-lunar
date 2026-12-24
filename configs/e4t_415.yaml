@@ -1,0 +1,8 @@
+# E4 again with the true TX height and position. Nothing else changes.
+base: base.yaml
+id: E4T
+band: "415"
+model:
+  kind: e4
+data:
+  tx_height: true

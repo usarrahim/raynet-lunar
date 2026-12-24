@@ -872,7 +872,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--work", required=True)
     parser.add_argument("--data", default=None)
     parser.add_argument("--data-zip", default=None)
-    parser.add_argument("--plan", choices=("main", "large"), default="main")
+    parser.add_argument("--plan", choices=("main", "large", "true"), default="main")
     parser.add_argument("--stages", default="all")
     parser.add_argument("--runs", default=",".join(DEFAULT_RUNS))
     parser.add_argument("--max-hours", type=float, default=11.0)
@@ -888,6 +888,10 @@ def main(argv: list[str] | None = None) -> int:
             from raynet.pipeline_large import large_stages
 
             planned = large_stages()
+        elif args.plan == "true":
+            from raynet.pipeline_true import true_stages
+
+            planned = true_stages()
         else:
             planned = planned_stages(runs)
         stages = _select(planned, args.stages)

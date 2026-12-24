@@ -63,9 +63,8 @@ def _undihedral_torch(x: torch.Tensor, k: int) -> torch.Tensor:
 def _move_tx(tx: torch.Tensor, k: int, n: int) -> torch.Tensor:
     """Move each TX pixel with dihedral k."""
     moved = []
-    for row, col in tx.detach().cpu().tolist():
-        new_row, new_col = dihedral_point(round(row), round(col), k, n)
-        moved.append([new_row, new_col])
+    for row, col, *rest in tx.detach().cpu().tolist():
+        moved.append([*dihedral_point(row, col, k, n), *rest])
     return torch.tensor(moved, dtype=torch.float32, device=tx.device)
 
 
@@ -196,11 +195,13 @@ def write_report(out: Path, split: str, rows: list[dict[str, str]], summary: dic
     (out / f"{split}_summary.json").write_text(text, encoding="utf-8")
 
 
-def load_split(root: Path, split: str, band: str, dev_file: str) -> LunarRMDataset:
+def load_split(
+    root: Path, split: str, band: str, dev_file: str, tx_height: bool = False
+) -> LunarRMDataset:
     """Val is the val folder. Dev is the train rows listed in the dev file."""
     if split == "val":
-        return LunarRMDataset(root, "val", band, augment=False)
-    return make_datasets(root, band, dev_file, augment=False)["dev"]
+        return LunarRMDataset(root, "val", band, tx_height=tx_height)
+    return make_datasets(root, band, dev_file, augment=False, tx_height=tx_height)["dev"]
 
 
 def load_band_hz(root: Path, band: str) -> float:
@@ -223,6 +224,12 @@ def build_run(run_dir: Path, device: str) -> tuple[PathlossNet, str]:
     model = PathlossNet.from_config(payload["model_config"])
     model.load_state_dict(payload["model"])
     return model.to(device), str(payload["model_config"]["band"])
+
+
+def run_uses_tx_height(run_dir: Path) -> bool:
+    """True when the run was trained with the true TX height and position."""
+    config = _torch_load(run_dir / "last.pt").get("config") or {}
+    return bool(config.get("data", {}).get("tx_height", False))
 
 
 def build_prior(kind: str, coeffs_path: Path, band: str) -> PriorModel:
@@ -251,6 +258,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dev-file", default="splits/dev_terrains.txt")
     parser.add_argument("--coeffs", default="results/e1b_coeffs.json")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--tx-height", action="store_true", help="Priors only: true TX height.")
     args = parser.parse_args(argv)
     if args.official is not None and not args.official_repo:
         parser.error("--official-repo is required with --official")
@@ -275,7 +283,8 @@ def main(argv: list[str] | None = None) -> int:
         summary_model = args.model
     if args.run is not None or args.official is not None:
         summary_model = label
-    data = load_split(root, args.split, band, args.dev_file)
+    tx_height = args.tx_height if args.run is None else run_uses_tx_height(Path(args.run))
+    data = load_split(root, args.split, band, args.dev_file, tx_height)
     loader = DataLoader(data, batch_size=args.batch_size, shuffle=False, num_workers=0)
     started = time.perf_counter()
     rows, pooled = evaluate_loader(
@@ -290,6 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         "model": summary_model,
         "band": band,
         "split": args.split,
+        "tx_height": tx_height,
         "params": count_params(model),
         "commit": git_commit(),
         "device": device_name(args.device),

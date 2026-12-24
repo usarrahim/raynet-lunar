@@ -34,6 +34,15 @@ if ! mounted; then
   echo "HATA: Drive baglanamadi, T4 birakildi."
   exit 1
 fi
+# New small files for the pipeline wait in ~/raynet-yukle. They go to /content, the pipeline
+# copies them to Drive, and nothing stays on the server.
+for f in "$HOME"/raynet-yukle/*; do
+  [ -f "$f" ] || continue
+  sudo install -o p-raynet-colab -m 600 "$f" "/srv/raynet-colab/veri/$(basename "$f")"
+  $C upload -s raynet "/srv/raynet-colab/veri/$(basename "$f")" "/content/$(basename "$f")" </dev/null
+  sudo rm -f "/srv/raynet-colab/veri/$(basename "$f")"
+  $C ls -s raynet /content </dev/null 2>&1 | grep -q "$(basename "$f")" && rm -f "$f" || echo "UYARI: $(basename "$f") yuklenmedi"
+done
 sudo systemctl enable p-raynet-colab
 sudo systemctl restart p-raynet-colab
 echo "TAMAM: is sunucudan yonetiliyor."

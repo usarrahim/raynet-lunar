@@ -24,13 +24,25 @@ def dihedral(a: np.ndarray, k: int) -> np.ndarray:
     return np.ascontiguousarray(np.rot90(a, k % 4, axes=(-2, -1)))
 
 
-def dihedral_point(row: int, col: int, k: int, n: int = GRID) -> tuple[int, int]:
+def dihedral_point(row: float, col: float, k: int, n: int = GRID) -> tuple[float, float]:
     """Where pixel (row, col) goes under dihedral(., k)."""
     if k >= 4:
         col = n - 1 - col
     for _ in range(k % 4):  # np.rot90 counter-clockwise: (r, c) -> (n-1-c, r)
         row, col = n - 1 - col, row
     return row, col
+
+
+def true_position(row: float, col: float, n: int = GRID) -> tuple[float, float]:
+    """Exact TX position in pixels, from the index row and column.
+
+    The simulation places the TX in metres on a 256 m tile, but the 256 grid samples span the
+    whole tile (255 steps) and the row axis is flipped. Checked with the organizer heights:
+    terrain at this position + tx_agl_m equals tx_z_m within 4 cm (RMS 4 mm, 2500 maps).
+    At the index pixel the same difference is up to 1 m.
+    """
+    scale = (n - 1) / n
+    return row * scale + 1.0, col * scale
 
 
 class Sample(TypedDict):
@@ -46,6 +58,18 @@ class Sample(TypedDict):
     k: int
 
 
+def read_tx_z(root: Path, split: str, index_path: Path) -> list[float]:
+    """True z_tx of every index row. The file must list the same samples in the same order."""
+    path = root / f"{split}_tx_heights.csv"
+    if not path.is_file():
+        raise FileNotFoundError(f"missing {path}")
+    rows = read_index(path)
+    names = [row["sample_id"] for row in read_index(index_path)]
+    if [row["sample_id"] for row in rows] != names:
+        raise ValueError(f"{path} does not match {index_path}")
+    return [float(row["tx_z_m"]) for row in rows]
+
+
 class LunarRMDataset(Dataset):
     """One band of flat LunarRM arrays. Arrays are memory-mapped on first read."""
 
@@ -58,8 +82,14 @@ class LunarRMDataset(Dataset):
         exclude: set[str] | list[str] | None = None,
         augment: bool = False,
         max_items: int | None = None,
+        tx_height: bool = False,
     ) -> None:
-        """Keep rows whose terrain is allowed, then drop the dev terrains when asked."""
+        """Keep rows whose terrain is allowed, then drop the dev terrains when asked.
+
+        With `tx_height`, "tx" is the exact TX position plus a third value: the true antenna
+        height z_tx in metres, in the heightmap frame (organizer file <split>_tx_heights.csv,
+        December 2026).
+        """
         if split not in ("train", "val", "test"):
             raise ValueError(f"split must be train, val, or test, got {split!r}")
         if band not in BANDS:
@@ -87,6 +117,7 @@ class LunarRMDataset(Dataset):
                 continue
             self.rows.append(row)
             self.indices.append(index)
+        self.tx_z = read_tx_z(self.root, split, index_path) if tx_height else None
         if max_items is not None:
             self.rows = self.rows[:max_items]
             self.indices = self.indices[:max_items]
@@ -147,10 +178,13 @@ class LunarRMDataset(Dataset):
         height = dihedral(height, k)[None]
         pl = dihedral(pl, k)[None]
         mask = dihedral(mask, k)[None]
-        new_row, new_col = dihedral_point(tx_row, tx_col, k)
+        if self.tx_z is None:
+            place = [*dihedral_point(tx_row, tx_col, k)]
+        else:
+            place = [*dihedral_point(*true_position(tx_row, tx_col), k), self.tx_z[source]]
         return {
             "height": height,
-            "tx": np.array([new_row, new_col], dtype=np.float32),
+            "tx": np.array(place, dtype=np.float32),
             "pl": pl,
             "mask": mask,
             "band": self.band,
@@ -172,11 +206,14 @@ def make_datasets(
     band: str,
     dev_file: Path | str,
     augment: bool = True,
+    tx_height: bool = False,
 ) -> dict[str, LunarRMDataset]:
     """Train (augmented, dev terrains removed), dev, and val (no augmentation)."""
     dev_ids = load_terrains(dev_file)
     return {
-        "train": LunarRMDataset(root, "train", band, exclude=dev_ids, augment=augment),
-        "dev": LunarRMDataset(root, "train", band, terrains=dev_ids, augment=False),
-        "val": LunarRMDataset(root, "val", band, augment=False),
+        "train": LunarRMDataset(
+            root, "train", band, exclude=dev_ids, augment=augment, tx_height=tx_height
+        ),
+        "dev": LunarRMDataset(root, "train", band, terrains=dev_ids, tx_height=tx_height),
+        "val": LunarRMDataset(root, "val", band, tx_height=tx_height),
     }
