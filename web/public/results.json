@@ -1,0 +1,26 @@
+[
+ {
+  "name": "Physics only",
+  "note": "no neural network",
+  "58": 4.553478375813228,
+  "415": 4.52656308610887
+ },
+ {
+  "name": "U-Net with physics",
+  "note": "RayNet without the ray branch",
+  "58": 3.0743182023298217,
+  "415": 3.2481645610222234
+ },
+ {
+  "name": "RayNet",
+  "note": "runs on this page",
+  "58": 2.8446740515276763,
+  "415": 2.757678251902438
+ },
+ {
+  "name": "RayNet-X",
+  "note": "four times larger",
+  "58": 2.676362598804254,
+  "415": 2.5266219270268526
+ }
+]

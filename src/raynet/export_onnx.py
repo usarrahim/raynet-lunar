@@ -128,8 +128,12 @@ def random_samples(
     n: int = 3,
     size: int = 256,
     seed: int = 0,
+    tx_height: bool = False,
 ) -> list[tuple[torch.Tensor, ...]]:
-    """n random windows. The test uses these so it does not need the dataset."""
+    """n random windows. The test uses these so it does not need the dataset.
+
+    With `tx_height` the TX has a third value: the antenna height z in the map frame.
+    """
     gen = torch.Generator().manual_seed(seed)
     samples = []
     for _ in range(n):
@@ -137,6 +141,9 @@ def random_samples(
         row = int(torch.randint(0, size, (1,), generator=gen))
         col = int(torch.randint(0, size, (1,), generator=gen))
         tx = torch.tensor([[float(row), float(col)]])
+        if tx_height:
+            z = height[0, 0, row, col] + 2.5
+            tx = torch.cat([tx, z.view(1, 1)], dim=1)
         samples.append((height, tx))
     return samples
 
@@ -146,17 +153,18 @@ def dev_samples(
     band: str,
     dev_file: Path,
     n: int = 20,
+    tx_height: bool = False,
 ) -> list[tuple[torch.Tensor, ...]]:
     """The first n dev maps: height (metres, not shifted), tx, true pathloss, and mask."""
     from raynet.evaluate import load_split
     from raynet.index import find_data_root
 
-    data = load_split(find_data_root(data_root), "dev", band, str(dev_file))
+    data = load_split(find_data_root(data_root), "dev", band, str(dev_file), tx_height)
     samples = []
     for index in range(min(n, len(data))):
         item = data[index]
         height = torch.from_numpy(item["height"]).unsqueeze(0)
-        tx = torch.from_numpy(item["tx"]).view(1, 2)
+        tx = torch.from_numpy(item["tx"]).view(1, -1).float()
         truth = torch.from_numpy(item["pl"]).unsqueeze(0)
         mask = torch.from_numpy(item["mask"]).unsqueeze(0)
         samples.append((height, tx, truth, mask))
@@ -268,6 +276,7 @@ def export_run(
     dev_file: Path | str | None = None,
     results_dir: Path | str | None = None,
     samples: list[tuple[torch.Tensor, ...]] | None = None,
+    tx_height: bool = False,
 ) -> dict[str, float | None]:
     """Export last.pt. Dev samples are used for parity when the data root is given."""
     run_dir = Path(run_dir)
@@ -277,9 +286,14 @@ def export_run(
     wrapped = NetWithLos(net)
     band = net.band
     if samples is None and data_root is not None:
-        samples = dev_samples(Path(data_root), band, Path(dev_file or "splits/dev_terrains.txt"))
+        samples = dev_samples(
+            Path(data_root),
+            band,
+            Path(dev_file or "splits/dev_terrains.txt"),
+            tx_height=tx_height,
+        )
     if samples is None:
-        samples = random_samples()
+        samples = random_samples(tx_height=tx_height)
     rmse = _val_rmse(None if results_dir is None else Path(results_dir), run_dir.name)
     return export_loaded(wrapped, Path(out), run_dir.name, band, samples, rmse)
 
@@ -293,15 +307,24 @@ def export_prior(
     results_dir: Path | str | None = None,
     samples: list[tuple[torch.Tensor, ...]] | None = None,
     size: int = 256,
+    tx_height: bool = False,
 ) -> dict[str, float | None]:
-    """Export the E1b prior for one band."""
+    """Export the E1b prior for one band. `tx_height`: the input is (row, col, z)."""
     payload = json.loads(Path(coeffs_path).read_text(encoding="utf-8"))
     module = PriorNet(band, payload[band]["coeffs"], size)
     if samples is None and data_root is not None and size == 256:
-        samples = dev_samples(Path(data_root), band, Path(dev_file or "splits/dev_terrains.txt"))
+        samples = dev_samples(
+            Path(data_root),
+            band,
+            Path(dev_file or "splits/dev_terrains.txt"),
+            tx_height=tx_height,
+        )
     if samples is None:
-        samples = random_samples(size=size)
-    rmse = _val_rmse(None if results_dir is None else Path(results_dir), f"e1b_{band}")
+        samples = random_samples(size=size, tx_height=tx_height)
+    rmse = _val_rmse(
+        None if results_dir is None else Path(results_dir),
+        f"e1b_true_{band}" if tx_height else f"e1b_{band}",
+    )
     return export_loaded(module, Path(out), f"E1b_{band}", band, samples, rmse)
 
 
@@ -318,6 +341,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--data-root", default=None)
     parser.add_argument("--dev-file", default="splits/dev_terrains.txt")
     parser.add_argument("--results", default="results")
+    parser.add_argument("--tx-height", action="store_true", help="TX input is (row, col, z)")
     args = parser.parse_args(argv)
     if args.prior:
         if args.band is None:
@@ -329,6 +353,7 @@ def main(argv: list[str] | None = None) -> int:
             data_root=args.data_root,
             dev_file=args.dev_file,
             results_dir=args.results,
+            tx_height=args.tx_height,
         )
     elif args.run:
         result = export_run(
@@ -337,6 +362,7 @@ def main(argv: list[str] | None = None) -> int:
             data_root=args.data_root,
             dev_file=args.dev_file,
             results_dir=args.results,
+            tx_height=args.tx_height,
         )
     else:
         parser.error("pass --run or --prior")

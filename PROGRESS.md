@@ -109,3 +109,12 @@ Phase G: `terrain.py`, `planner.py`, `links.py`, `decision_eval.py`, `demos.py`,
 Checked here: ruff clean, `pytest -q` — 108 passed, 1 skipped (RadioWNet load; the official clone is not on this machine).
 
 Not run here: training, calibration, full evaluation, LOLA download, terrain gap on the real DEM, decision eval on LunarRM.
+
+## True TX, RayNet-X and the website (2026-12-27)
+
+- All runs of the true-TX plan are finished: E3T, E4T and E4X, both bands, seed 0. H6, H7 and H8 passed on val.
+- `export_onnx --tx-height` exports models whose TX input is (row, col, z).
+- `web/`: RayNet Planner, first version. Coverage, comparison with ray tracing, best position.
+  On 36 val maps per band the RMSE in the browser equals `val_per_map.csv` within 0.014 dB.
+
+Not done: relay planning and real lunar terrain on the website, a second seed.

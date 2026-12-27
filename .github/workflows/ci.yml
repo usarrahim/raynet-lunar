@@ -21,16 +21,13 @@ jobs:
       - name: Test
         run: pytest -q
 
-  # The website arrives in phase H. Until web/package.json exists this job stays off,
-  # so phase A does not fail CI for a site that is not written yet.
   web:
     runs-on: ubuntu-latest
-    if: hashFiles('web/package.json') != ''
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: npm
           cache-dependency-path: web/package-lock.json
       - name: Test and build the website

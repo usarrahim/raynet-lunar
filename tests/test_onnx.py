@@ -88,3 +88,23 @@ def test_file_without_parity_entry_is_not_accepted(tmp_path):
     assert not passed_parity(path)  # checked under an older rule
     (tmp_path / "parity.json").write_text(json.dumps({"models": [{**old, "rmse_gap_db": 0.0}]}))
     assert passed_parity(path)
+
+
+def test_prior_export_with_true_tx_height(tmp_path):
+    """The TX input can be (row, col, z), and z changes the ONNX result."""
+    import onnxruntime as ort
+
+    from raynet.engine import PriorNet
+    from raynet.export_onnx import export_module, parity, random_samples
+
+    net = PriorNet("58", [28.0, 1.0, 0.85, -29.0, 0.2], 64)
+    samples = random_samples(n=2, size=64, tx_height=True)
+    assert samples[0][1].shape == (1, 3)
+    out = tmp_path / "prior.onnx"
+    export_module(net, out, *samples[0])
+    parity(net, out, samples)
+    session = ort.InferenceSession(str(out), providers=["CPUExecutionProvider"])
+    height, tx = (item.numpy() for item in samples[0])
+    low = session.run(None, {"height": height, "tx": tx})[0]
+    tx[0, 2] += 5.0
+    assert abs(session.run(None, {"height": height, "tx": tx})[0] - low).max() > 0.1

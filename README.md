@@ -19,19 +19,33 @@ pip install -e ".[dev,export]"
 
 ## Results
 
-<!-- results:start -->
-| model | band | val RMSE | NLOS-core RMSE | border RMSE | LoS-core RMSE | coverage acc @120 dB | params |
-|---|---|---|---|---|---|---|---|
-| E1 | 58 | 14.491 | 32.851 | 25.648 | 5.036 | 0.829 | 0 |
-| E1 | 415 | 8.143 | 12.805 | 14.189 | 3.908 | 0.999 | 0 |
-| E1b | 58 | 6.982 | 8.903 | 14.950 | 4.846 | 0.967 | 0 |
-| E1b | 415 | 6.044 | 7.880 | 11.578 | 3.904 | 0.999 | 0 |
-| E0 | 58 | TBD | TBD | TBD | TBD | TBD | TBD |
-| E3 | 58 | 6.982 | 8.903 | 14.949 | 4.846 | 0.967 | 2329225 |
-| E4 | 58 | 6.982 | 8.903 | 14.949 | 4.846 | 0.967 | 2367913 |
-| E5a | 58 | TBD | TBD | TBD | TBD | TBD | TBD |
-| E4 | 415 | 6.043 | 7.879 | 11.577 | 3.904 | 0.999 | 2367913 |
-<!-- results:end -->
+RMSE on the 2,330 validation maps (680 terrains that are not in training), with the true
+transmitter height and position. One seed per model.
+
+| Model | Parameters | 5.8 GHz | 415 MHz |
+|---|---|---|---|
+| Physics prior (E1b) | 0 | 4.55 dB | 4.53 dB |
+| U-Net on the prior (E3) | 2.33 M | 3.07 dB | 3.25 dB |
+| **RayNet (E4)** | 2.37 M | 2.84 dB | 2.76 dB |
+| **RayNet-X** | 9.42 M | 2.68 dB | 2.53 dB |
+
+These are validation numbers. They cannot be compared directly with the hidden-test numbers of the
+challenge organizers. The first round used the nominal 3 m transmitter height and stopped near 5 dB.
+Targets, verdicts and failed hypotheses are in [DECISIONS.md](DECISIONS.md).
+
+## Website
+
+[**RayNet Planner**](https://usarrahim.github.io/raynet-lunar/): place a transmitter on lunar terrain
+and see where its signal reaches. The small RayNet runs in the browser with onnxruntime-web.
+
+```powershell
+cd web
+npm ci
+npm run dev
+```
+
+`scripts/make_site_data.py` writes the terrains, models and numbers of the site. The published copy
+is the output of `npm run build` in the `gh-pages` branch.
 
 ## Data and licence
 

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RayNet Planner: radio coverage on lunar terrain</title>
+<meta name="description" content="Place a transmitter on lunar terrain and see where its signal reaches. A neural network runs in your browser.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23444a54'/><path d='M16 16 28 9a14 14 0 0 1 0 14z' fill='%23f2dd4c'/><circle cx='16' cy='16' r='3' fill='white'/></svg>">
+<link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+<header>
+  <h1>RayNet Planner</h1>
+  <p>Put a transmitter on the Moon and see where its signal reaches.</p>
+  <nav><a href="#results">Results</a><a href="#how">How it works</a><a href="https://github.com/usarrahim/raynet-lunar">Code</a></nav>
+</header>
+<main>
+  <section class="tool" aria-label="Coverage planner">
+    <div class="stage">
+      <div class="map" id="map" tabindex="0" role="application" aria-label="Terrain map. Click to place the transmitter, arrow keys move it.">
+        <canvas id="canvas"></canvas>
+        <p id="status" role="status"></p>
+      </div>
+      <p class="readout" id="readout"></p>
+      <div class="terrains" id="terrains" role="group" aria-label="Terrain"></div>
+    </div>
+    <div class="panel">
+      <div class="answer">
+        <p class="big"><span id="share">–</span></p>
+        <p id="shareNote">of this terrain has a usable signal</p>
+        <p class="source" id="source"></p>
+      </div>
+      <fieldset class="seg" id="band"><legend>Frequency</legend>
+        <label><input type="radio" name="band" value="58" checked><span>5.8 GHz</span></label>
+        <label><input type="radio" name="band" value="415"><span>415 MHz</span></label>
+      </fieldset>
+      <label class="slider">Antenna height <output id="heightOut"></output>
+        <input id="height" type="range" min="1.2" max="3.7" step="0.1" value="2.5"></label>
+      <label class="slider">Weakest usable signal <output id="limitOut"></output>
+        <input id="limit" type="range" min="-120" max="-60" step="1" value="-100"></label>
+      <fieldset class="seg" id="view"><legend>Show</legend>
+        <label><input type="radio" name="view" value="cover" checked><span>Coverage</span></label>
+        <label><input type="radio" name="view" value="truth"><span>Ray tracing</span></label>
+        <label><input type="radio" name="view" value="error"><span>Error</span></label>
+      </fieldset>
+      <p class="hint" id="viewHint"></p>
+      <div class="legend"><canvas id="bar" width="256" height="1"></canvas><div id="ticks"></div></div>
+      <button id="best">Find the best position</button>
+      <p class="hint" id="bestNote">Tests 196 positions with the physics model, then checks the best 8 with RayNet.</p>
+    </div>
+  </section>
+
+  <section id="results">
+    <h2>How accurate is it?</h2>
+    <p>Average error (RMSE) on 2,330 validation maps from 680 terrains that the network never saw in training. Lower is better.</p>
+    <div class="scroll"><table id="table"><thead><tr><th>Model</th><th>5.8 GHz</th><th>415 MHz</th></tr></thead><tbody></tbody></table></div>
+    <p>Each model was trained once, so small differences between trainings are not measured. The terrains and the ray-traced maps are simulated. The error on the real Moon is not known.</p>
+  </section>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <div class="steps">
+      <div><h3>Physics first</h3><p>The signal gets weaker with distance, and hills block it. A formula with five fitted numbers gives a first map in a few hundredths of a second. This is what you see while you drag.</p></div>
+      <div><h3>Look along the rays</h3><p>RayNet reads the terrain along 360 directions from the transmitter. For each direction it remembers the strongest obstacle so far, because that hill makes the shadow.</p></div>
+      <div><h3>Correct the map</h3><p>A small U-Net then learns what the formula gets wrong, mostly in shadows and at their edges. The model has 2.4 million parameters and runs on your own device.</p></div>
+    </div>
+    <h2>Good to know</h2>
+    <ul>
+      <li>Each terrain is 256 × 256 m. The transmitter sends 20 dBm, and the receiver is 1 m above the ground.</li>
+      <li>The small rings on the map are positions with a ray-traced answer. Click one to compare it with RayNet.</li>
+      <li>Some deep shadows have no ray-tracing result. RayNet still gives a value there, but nobody could check it.</li>
+      <li>The simulation has no diffraction, so real shadow edges may be softer.</li>
+    </ul>
+  </section>
+</main>
+<footer>
+  <p>Course project of Abdurrahim Yılmaz, EHB420E Artificial Neural Networks, Istanbul Technical University. Built with help from AI tools.</p>
+  <p>Terrain and ray-traced maps: <a href="https://lunarradiomapchallenge.github.io">First Lunar Pathloss Radio Map Prediction Challenge</a>, CC BY 4.0, converted to a smaller format.</p>
+</footer>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

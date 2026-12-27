@@ -1,0 +1,20 @@
+{
+  "name": "raynet-planner",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "copy-ort": "node copy-ort.mjs",
+    "dev": "npm run copy-ort && vite",
+    "build": "npm run copy-ort && tsc --noEmit && vite build && node copy-ort.mjs --clean",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "onnxruntime-web": "1.31.1"
+  },
+  "devDependencies": {
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
+  }
+}
