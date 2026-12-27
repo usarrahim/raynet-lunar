@@ -2,9 +2,8 @@
 
 from pathlib import Path
 
-from tests.test_data import write_tiny_dataset
-
 from raynet.pipeline import DEFAULT_RUNS, main, planned_stages
+from tests.test_data import write_tiny_dataset
 
 
 def test_stage_order_interleaves_train_and_eval():

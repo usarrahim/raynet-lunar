@@ -6,10 +6,10 @@ import math
 
 import pytest
 import torch
-from tests.test_data import write_tiny_dataset
 from torch.utils.data import DataLoader, Dataset
 
 from raynet.evaluate import CSV_COLUMNS, evaluate_loader, main
+from tests.test_data import write_tiny_dataset
 
 
 def test_e1_writes_both_files(tmp_path):
