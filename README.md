@@ -35,8 +35,16 @@ Targets, verdicts and failed hypotheses are in [DECISIONS.md](DECISIONS.md).
 
 ## Website
 
-[**RayNet Planner**](https://usarrahim.github.io/raynet-lunar/): place a transmitter on lunar terrain
-and see where its signal reaches. The small RayNet runs in the browser with onnxruntime-web.
+[**RayNet Planner**](https://usarrahim.github.io/raynet-lunar/): pick any place on a 3D Moon, put up
+a transmitter, and see where its signal reaches. The small RayNet runs in the browser with
+onnxruntime-web. `check.html` compares it with ray tracing on validation terrains.
+
+Two kinds of ground, always labelled on the page:
+
+- **Measured terrain**: two south-pole regions from LOLA 5 m maps (Barker et al. 2021), interpolated to 1 m.
+- **Simulated detail**: everywhere else. The large shape is the LOLA global map (118 m per pixel).
+  Smaller hills and craters are simulated, with the roughness of the training terrains
+  (`web/tests/ground.test.ts`). There is no ray tracing at these places, so the error there is not known.
 
 ```powershell
 cd web
@@ -44,7 +52,9 @@ npm ci
 npm run dev
 ```
 
-`scripts/make_site_data.py` writes the terrains, models and numbers of the site. The published copy
+`scripts/make_site_data.py` writes the terrains, models and numbers of the site. `scripts/make_moon_data.py`
+writes the Moon picture and the measured regions. Sharper pictures and the global heights load live from
+NASA Moon Trek and USGS. The published copy
 is the output of `npm run build` in the `gh-pages` branch.
 
 ## Data and licence

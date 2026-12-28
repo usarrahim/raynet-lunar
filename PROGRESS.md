@@ -118,3 +118,12 @@ Not run here: training, calibration, full evaluation, LOLA download, terrain gap
   On 36 val maps per band the RMSE in the browser equals `val_per_map.csv` within 0.014 dB.
 
 Not done: relay planning and real lunar terrain on the website, a second seed.
+
+## Moon globe website (2026-12-28)
+
+- The start page is now a 3D Moon (three.js, NASA Moon Trek pictures). Any place can be opened as a 1 km 3D terrain with the predicted signal on it.
+- Real LOLA 5 m terrain at Connecting ridge and Shackleton rim. Elsewhere: real 118 m heights plus simulated detail.
+- The simulated detail matches the median roughness of 400 training terrains within -30 % / +35 % at 1 to 64 m (`web/tests/ground.test.ts`).
+- The first version moved to `check.html`.
+
+Not done: relay planning, a second seed.

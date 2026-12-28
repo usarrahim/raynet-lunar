@@ -1,3 +1,4 @@
 *.u16 binary
 *.onnx binary
 *.wasm binary
+*.f32 binary
