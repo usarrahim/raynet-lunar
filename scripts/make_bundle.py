@@ -11,7 +11,7 @@ from pathlib import Path
 from raynet.run_info import git_commit
 
 DIRS = ("src", "configs", "scripts", "notebooks", "tests")
-FILES = ("pyproject.toml", "requirements.txt", "BUILD_PLAN.md", "README.md")
+FILES = ("pyproject.toml", "requirements.txt", "README.md")
 SKIP_DIRS = {".git", ".venv", "data", "runs", "__pycache__", "node_modules", "dist", "work_smoke"}
 SKIP_SUFFIXES = {".pt", ".npy", ".pyc"}
 
