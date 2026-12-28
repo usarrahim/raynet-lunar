@@ -2,7 +2,7 @@
 import * as THREE from "three";
 
 export const R = 100;
-const TILES = "https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm";
+export const TILES = "https://trek.nasa.gov/tiles/Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02/1.0.0/default/default028mm";
 const MAX_LEVEL = 8, KEEP = 260, AT_ONCE = 12;
 const RAD = Math.PI / 180;
 

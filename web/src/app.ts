@@ -4,11 +4,12 @@ import { signalColour } from "./colour";
 import { Globe } from "./globe";
 import { GroundView } from "./ground-view";
 import { SCENE, stereo, type Ask, type Ground, type Site } from "./ground";
+import { locate } from "./locator";
 import { onProgress, predict, warm, type Result } from "./model";
 import { findBest } from "./sites";
 import { SIZE, coveredShare, groundAt, type Band } from "./terrain";
+import { $, MIN_LOSS, TX_DBM, calm, drawBar, smooth, ticks } from "./ui";
 
-const TX_DBM = 20, MIN_LOSS = 60;
 // 99th percentile of the 6,120 training terrains; steeper ground is new for the network
 const STEEP_DEG = 33.5, RELIEF_M = 221;
 const PLACES: [string, number, number][] = [
@@ -17,10 +18,8 @@ const PLACES: [string, number, number][] = [
   ["Aristarchus", 23.7, -47.4], ["Plato", 51.6, -9.4], ["Chang'e 4", -45.444, 177.599], ["Chandrayaan-3", -69.373, 32.319],
 ];
 
-const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const view = $("view"), canvas = $<HTMLCanvasElement>("canvas");
 const base = new URL("./", document.baseURI).href;
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 THREE.ColorManagement.enabled = false; // all colours here are display colours already
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
 renderer.setClearColor(0x0b0c0f);
@@ -50,19 +49,7 @@ function apart(a: { lat: number; lon: number }, b: { lat: number; lon: number })
   return Math.acos(Math.min(Math.max(c, -1), 1)) / r;
 }
 
-function animate(ms: number, step: (t: number) => void): Promise<void> {
-  if (calm) { step(1); touch(); return Promise.resolve(); }
-  return new Promise((done) => {
-    const start = performance.now();
-    const tick = (now: number) => {
-      const t = Math.min(Math.max((now - start) / ms, 0), 1);
-      step(t < 0.5 ? 4 * t * t * t : 1 - (2 - 2 * t) ** 3 / 2);
-      touch();
-      if (t < 1) requestAnimationFrame(tick); else done();
-    };
-    requestAnimationFrame(tick);
-  });
-}
+const animate = (ms: number, step: (t: number) => void): Promise<void> => smooth(ms, (t) => { step(t); touch(); });
 
 // ---------- the globe ----------
 
@@ -186,8 +173,7 @@ function paint(): void {
   const limit = limitLoss(), dbm = TX_DBM - limit;
   $("limitOut").textContent = `${dbm} dBm`;
   $("heightOut").textContent = `${agl().toFixed(1)} m`;
-  $("ticks").replaceChildren(...[`${dbm} dBm`, `${Math.round((dbm + TX_DBM - MIN_LOSS) / 2)}`, `${TX_DBM - MIN_LOSS} dBm`]
-    .map((t) => Object.assign(document.createElement("span"), { textContent: t })));
+  ticks($("ticks"), [`${dbm} dBm`, `${Math.round((dbm + TX_DBM - MIN_LOSS) / 2)}`, `${TX_DBM - MIN_LOSS} dBm`]);
   colours.fill(0);
   if (result) {
     for (let i = 0; i < result.pl.length; i++) {
@@ -303,6 +289,8 @@ async function descend(): Promise<void> {
   $("origin").innerHTML = site
     ? "<b>Measured terrain.</b> Real heights every 5 m, joined smoothly. Rocks and craters smaller than that are missing."
     : "<b>Simulated detail.</b> The large shape is real, with one height every 118 m. Smaller hills and craters are simulated.";
+  $("photo").hidden = true;
+  locate($<HTMLCanvasElement>("locator"), lat, lon).then((km) => { $("photo").hidden = km === 0; }, console.error);
   $("bestNote").textContent = "Tests 196 positions inside the square.";
   ground.show(terrain, innerWidth > 760);
   resize();
@@ -528,8 +516,7 @@ async function start(): Promise<void> {
   new ResizeObserver(resize).observe(view);
   resize();
   if (innerWidth <= 760) globe.altitude = 420;
-  const bar = $<HTMLCanvasElement>("bar").getContext("2d")!;
-  for (let i = 0; i < 256; i++) { bar.fillStyle = `rgb(${signalColour(i / 255).join(" ")})`; bar.fillRect(i, 0, 1, 1); }
+  drawBar($<HTMLCanvasElement>("bar"), "signal");
   requestAnimationFrame(loop);
   sites = await (await fetch("moon/sites.json")).json();
   for (const s of sites) addLabel(s.name, s.lat, s.lon, true);

@@ -30,6 +30,19 @@ export function mosaicPixel(lat: number, lon: number): { row: number; col: numbe
   return { row: (2729101.538304 - lat * rad * MOON_R) / STEP - 0.5, col: (lon * rad * MOON_R + 5458203.076608) / STEP - 0.5 };
 }
 
+/** Ask for some bytes of the mosaic. A request that hangs is sent again. */
+async function readBytes(from: number, length: number): Promise<ArrayBuffer> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      const answer = await fetch(MOSAIC, { headers: { Range: `bytes=${from}-${from + length - 1}` }, signal: AbortSignal.timeout(3000 + 2000 * attempt) });
+      if (answer.status !== 206) throw new Error(`height mosaic: ${answer.status}`);
+      return await answer.arrayBuffer();
+    } catch (error) {
+      if (attempt === 4) throw error;
+    }
+  }
+}
+
 /** Read the heights that cover `half` metres around a place. Each mosaic row is one small request. */
 export async function fetchCoarse(lat: number, lon: number, half: number): Promise<Coarse> {
   const { row, col } = mosaicPixel(lat, lon);
@@ -45,9 +58,7 @@ export async function fetchCoarse(lat: number, lon: number, half: number): Promi
       const c = (((col0 + done) % COLS) + COLS) % COLS;
       const n = Math.min(cols - done, COLS - c);
       const from = FIRST + r * ROW_BYTES + 2 * c;
-      const answer = await fetch(MOSAIC, { headers: { Range: `bytes=${from}-${from + 2 * n - 1}` } });
-      if (answer.status !== 206) throw new Error(`height mosaic: ${answer.status}`);
-      const view = new DataView(await answer.arrayBuffer());
+      const view = new DataView(await readBytes(from, 2 * n));
       for (let k = 0; k < n; k++) data[i * cols + done + k] = view.getInt16(2 * k, true) * 0.5;
       done += n;
     }
@@ -129,5 +140,25 @@ export function detail(size: number, x0: number, y0: number, seed: number): Floa
   });
   addCraters(out, size, x0, y0, seed + 900, 60, 2.5, 9, 0.35);
   addCraters(out, size, x0, y0, seed + 950, 170, 10, 34, 0.4);
+  return out;
+}
+
+/** Sunlight from the west, 24 degrees high, with cast shadows. 0..1 */
+export function sunlight(h: Float32Array, size: number): Float32Array {
+  const out = new Float32Array(size * size);
+  const el = (24 * Math.PI) / 180, fall = Math.tan(el);
+  const lx = -Math.cos(el) * 0.94, ly = -Math.cos(el) * 0.34, lz = Math.sin(el);
+  for (let r = 0; r < size; r++) {
+    let edge = -Infinity; // height of the shadow line
+    for (let c = 0; c < size; c++) {
+      const i = r * size + c;
+      const gx = (h[r * size + Math.min(c + 1, size - 1)] - h[r * size + Math.max(c - 1, 0)]) / 2;
+      const gy = (h[Math.min(r + 1, size - 1) * size + c] - h[Math.max(r - 1, 0) * size + c]) / 2;
+      const direct = Math.max((-gx * lx - gy * ly + lz) / Math.hypot(gx, gy, 1), 0);
+      edge = Math.max(edge - fall, h[i]);
+      const open = 1 - Math.min(Math.max((edge - h[i]) / 0.8, 0), 1);
+      out[i] = Math.min(0.08 + 1.12 * direct * open, 1);
+    }
+  }
   return out;
 }

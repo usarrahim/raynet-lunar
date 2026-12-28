@@ -7,6 +7,6 @@ export default defineConfig({
   build: {
     target: "es2022",
     chunkSizeWarningLimit: 800, // three.js
-    rollupOptions: { input: ["index.html", "check.html"] },
+    rollupOptions: { input: ["index.html", "check.html", "how.html"] },
   },
 });

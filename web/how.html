@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How RayNet works</title>
+<meta name="description" content="How RayNet predicts radio coverage on the Moon, step by step on one real example.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23b9b6b0'/><path d='M16 16 28 9a14 14 0 0 1 0 14z' fill='%23f2dd4c'/><circle cx='16' cy='16' r='3' fill='%23111'/></svg>">
+<link rel="stylesheet" href="/src/moon.css">
+</head>
+<body class="how">
+<header>
+  <a class="name" href="./">RayNet Planner</a>
+  <nav><a href="./">The Moon</a><a href="check.html">Compare with ray tracing</a><a href="how.html" aria-current="page">How it works</a><a href="https://github.com/usarrahim/raynet-lunar">Code</a></nav>
+</header>
+<main>
+  <div class="story">
+    <div id="view" aria-hidden="true"><canvas id="canvas"></canvas><p id="status"></p></div>
+    <div class="steps">
+      <section data-step="ground"><h1>How RayNet finds the signal</h1>
+        <p>This is 256 × 256 m of lunar terrain with one transmitter. How strong is the signal at every metre? Scroll to follow the answer.</p></section>
+      <section data-step="distance"><h2>The signal gets weaker with distance</h2>
+        <p>On empty, flat ground this would be the whole answer. Every time the distance doubles, the signal loses 6 dB.</p><div class="legend" data-scale="signal"></div></section>
+      <section data-step="shadow"><h2>Hills make shadows</h2>
+        <p>Follow one direction outwards and remember the highest angle so far. Ground below that angle is hidden behind a hill. RayNet looks along 360 directions like this.</p>
+        <p class="key"><i></i>Hidden from the transmitter</p></section>
+      <section data-step="prior"><h2>Physics makes a first map</h2>
+        <p>A formula joins distance and shadow. It has only five numbers, fitted on a small part of the training terrains, and takes a few hundredths of a second.</p><div class="legend" data-scale="signal"></div></section>
+      <section data-step="fix"><h2>The network corrects it</h2>
+        <p>The formula is too simple in the shadows. RayNet reads the terrain along the rays, and a small U-Net learns what to add or remove. It has 2.4 million parameters.</p><div class="legend" data-scale="fix"></div></section>
+      <section data-step="raynet"><h2>The final map</h2>
+        <p>Physics plus correction gives the prediction. All of this just ran on your own device.</p><div class="legend" data-scale="signal"></div></section>
+      <section data-step="error"><h2>How far off is it?</h2>
+        <p id="errorText">Ray tracing is the reference. Grey is right, blue is too strong, red is too weak.</p><div class="legend" data-scale="error"></div>
+        <p><a href="check.html">Compare other terrains yourself</a></p></section>
+    </div>
+  </div>
+
+  <section class="after" id="results">
+    <h2 id="headline">Results on 2,330 maps</h2>
+    <p class="lead">Average error (RMSE) on 2,330 validation maps from 680 terrains that the network never saw in training. Shorter is better.</p>
+    <table id="table"><thead><tr><th>Model</th><th>5.8 GHz</th><th>415 MHz</th></tr></thead><tbody></tbody></table>
+  </section>
+
+  <section class="after limits">
+    <h2>What we do not know</h2>
+    <dl>
+      <dt>The real Moon</dt><dd>The terrains and the ray-traced maps are simulated. Nobody has measured the error on real lunar ground.</dd>
+      <dt>Soft shadow edges</dt><dd>The simulation has no diffraction, so real signals may reach a little further into the shadows.</dd>
+      <dt>The deepest shadows</dt><dd>Some places have no ray-tracing result. RayNet still gives a value there, but it cannot be checked.</dd>
+      <dt>Luck in training</dt><dd>Each model was trained once, so small differences between trainings are not measured.</dd>
+    </dl>
+    <a class="main" href="./">Try it on the Moon</a>
+  </section>
+</main>
+<footer>
+  <p>Course project of Abdurrahim Yılmaz, EHB420E Artificial Neural Networks, Istanbul Technical University.</p>
+  <p>Terrain and ray-traced maps: <a href="https://lunarradiomapchallenge.github.io">First Lunar Pathloss Radio Map Prediction Challenge</a>, CC BY 4.0, converted to a smaller format.</p>
+</footer>
+<script type="module" src="/src/how.ts"></script>
+</body>
+</html>

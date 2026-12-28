@@ -124,6 +124,7 @@ Not done: relay planning and real lunar terrain on the website, a second seed.
 - The start page is now a 3D Moon (three.js, NASA Moon Trek pictures). Any place can be opened as a 1 km 3D terrain with the predicted signal on it.
 - Real LOLA 5 m terrain at Connecting ridge and Shackleton rim. Elsewhere: real 118 m heights plus simulated detail.
 - The simulated detail matches the median roughness of 400 training terrains within -30 % / +35 % at 1 to 64 m (`web/tests/ground.test.ts`).
-- The first version moved to `check.html`.
+- `check.html`: RayNet and ray tracing on one 3D terrain, with a line to slide between them. `how.html`: the method step by step, computed live.
+- The surface panel shows a real NASA photo of the place with the 1 km scene marked on it.
 
 Not done: relay planning, a second seed.

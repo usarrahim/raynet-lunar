@@ -11,7 +11,7 @@
 <body data-mode="moon">
 <header>
   <a class="name" href="./">RayNet Planner</a>
-  <nav><a href="check.html">Compare with ray tracing</a><a href="check.html#how">How it works</a><a href="https://github.com/usarrahim/raynet-lunar">Code</a></nav>
+  <nav><a href="check.html">Compare with ray tracing</a><a href="how.html">How it works</a><a href="https://github.com/usarrahim/raynet-lunar">Code</a></nav>
 </header>
 <main>
   <div id="view" tabindex="0" role="application" aria-label="The Moon. Drag to turn, scroll to zoom, click to pick a place.">
@@ -35,6 +35,8 @@
       <h2 id="placeName"></h2>
       <p id="placeSpot"></p>
       <p class="origin" id="origin"></p>
+      <figure id="photo" hidden><canvas id="locator" width="564" height="240"></canvas>
+        <figcaption>Real NASA photo, 60 km wide. The yellow square is the 1 km you see in 3D.</figcaption></figure>
     </div>
     <div class="answer">
       <p class="big" id="share">–</p>
@@ -57,7 +59,7 @@
     <p class="hint" id="warning"></p>
   </section>
 </main>
-<footer>Images: NASA Moon Trek, LRO WAC. Heights: LRO LOLA, USGS and Barker et al. 2021. Course project of Abdurrahim Yılmaz, EHB420E, Istanbul Technical University. Built with help from AI tools.</footer>
+<footer>Images: NASA Moon Trek, LRO WAC. Heights: LRO LOLA, USGS and Barker et al. 2021. Course project of Abdurrahim Yılmaz, EHB420E, Istanbul Technical University.</footer>
 <noscript>This page needs JavaScript.</noscript>
 <script type="module" src="/src/app.ts"></script>
 </body>

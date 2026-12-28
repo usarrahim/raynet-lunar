@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { SCENE, type Ground } from "./ground";
+import { Marker } from "./marker";
 import { SIZE } from "./terrain";
 
 const VERTEX = `varying vec2 vUv; varying vec2 vP;
@@ -36,23 +37,13 @@ export class GroundView {
     night: { value: new THREE.Color() },
   };
   private mesh: THREE.Mesh | null = null;
-  private readonly mast: THREE.Line;
-  private readonly dot: THREE.Sprite;
+  private readonly marker: Marker;
 
   constructor(element: HTMLElement) {
     this.controls = new OrbitControls(this.camera, element);
     Object.assign(this.controls, { enableDamping: true, dampingFactor: 0.09, minDistance: 70, maxDistance: 1500, maxPolarAngle: 1.48, enabled: false });
     this.uniforms.night.value.set("#0b0c0f");
-    this.mast = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0xffffff }));
-    const c = document.createElement("canvas");
-    c.width = c.height = 64;
-    const g = c.getContext("2d")!;
-    g.beginPath(); g.arc(32, 32, 27, 0, 7); g.fillStyle = "#14171b"; g.fill();
-    g.beginPath(); g.arc(32, 32, 20, 0, 7); g.fillStyle = "#fff"; g.fill();
-    const map = new THREE.CanvasTexture(c);
-    this.dot = new THREE.Sprite(new THREE.SpriteMaterial({ map, sizeAttenuation: false, depthTest: false }));
-    this.dot.scale.setScalar(0.026);
-    this.scene.add(this.mast, this.dot);
+    this.marker = new Marker(this.scene);
   }
 
   /** Metres from the centre (east, south) to a height. */
@@ -106,9 +97,7 @@ export class GroundView {
 
   place(x: number, z: number, agl: number): void {
     this.uniforms.tx.value.set(x, z);
-    const y = this.at(x, z);
-    this.mast.geometry.setFromPoints([new THREE.Vector3(x, y, z), new THREE.Vector3(x, y + agl, z)]);
-    this.dot.position.set(x, y + agl, z);
+    this.marker.place(x, this.at(x, z), z, agl);
   }
 
   set wave(v: number) { this.uniforms.wave.value = v; }

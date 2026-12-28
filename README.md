@@ -37,7 +37,8 @@ Targets, verdicts and failed hypotheses are in [DECISIONS.md](DECISIONS.md).
 
 [**RayNet Planner**](https://usarrahim.github.io/raynet-lunar/): pick any place on a 3D Moon, put up
 a transmitter, and see where its signal reaches. The small RayNet runs in the browser with
-onnxruntime-web. `check.html` compares it with ray tracing on validation terrains.
+onnxruntime-web. `check.html` compares it with ray tracing on validation terrains, and `how.html`
+explains the method step by step.
 
 Two kinds of ground, always labelled on the page:
 
